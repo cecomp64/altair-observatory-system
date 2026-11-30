@@ -1,5 +1,5 @@
 # Dev image for the Hub. Ruby matches hub/.ruby-version and the production Dockerfile.
-ARG RUBY_VERSION=3.3.6
+ARG RUBY_VERSION=3.3.14
 FROM docker.io/library/ruby:$RUBY_VERSION-bookworm
 
 # libpq and libvips for pg and image_processing, Chromium for the Cuprite system specs.
