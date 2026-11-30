@@ -166,3 +166,88 @@ def test_roof_open_changes_nothing_when_the_backup_fails(telescope_config_yaml):
 
     with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
         assert conn.execute("SELECT count(*) FROM project").fetchone()[0] == 0
+
+
+@responses.activate
+def test_plans_with_the_same_filter_get_their_own_scheduler_plans(telescope_config_yaml):
+    """Long and short exposures in one filter (e.g. for bright star cores) are
+    imaged and reported separately."""
+    import copy
+
+    config = TelescopeConfig.load(telescope_config_yaml)
+    api = ObservatoryApiClient(config.api_base_url, config.api_key)
+    url = f"{config.api_base_url}/api/v1/telescopes/{config.slug}/active_targets"
+    payload = copy.deepcopy(ACTIVE_TARGETS_RESPONSE)
+    payload["targets"][0]["exposure_plans"].append(
+        {"id": 51, "filter": "Luminance", "exposure_seconds": 30, "desired_count": 60, "completed_count": 0, "remaining_count": 60})
+    responses.get(url, json=payload)
+    responses.get(url, json=payload)
+
+    sync_targets_into_scheduler(config, api)
+    with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
+        conn.execute("UPDATE exposureplan SET accepted = 4 WHERE exposure = 30")
+    sync_targets_into_scheduler(config, api)
+
+    with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
+        rows = sorted((r["exposure"], r["desired"], r["accepted"]) for r in conn.execute("SELECT * FROM exposureplan"))
+        assert conn.execute("SELECT COUNT(*) c FROM exposuretemplate").fetchone()["c"] == 1
+    assert rows == [(30, 60, 4), (300, 20, 0)]
+
+    progress_mock = responses.patch(f"{config.api_base_url}/api/v1/targets/5/progress", json={"ok": True})
+    sync_progress_to_api(config, api)
+    body = json.loads(progress_mock.calls[0].request.body)
+    assert sorted((p["id"], p["completed_count"]) for p in body["exposure_plans"]) == [(50, 0), (51, 4)]
+
+
+@responses.activate
+def test_sync_splits_plans_an_older_robs_linked_to_one_scheduler_plan(telescope_config_yaml):
+    import copy
+
+    config = TelescopeConfig.load(telescope_config_yaml)
+    api = ObservatoryApiClient(config.api_base_url, config.api_key)
+    url = f"{config.api_base_url}/api/v1/telescopes/{config.slug}/active_targets"
+    responses.get(url, json=ACTIVE_TARGETS_RESPONSE)
+    payload = copy.deepcopy(ACTIVE_TARGETS_RESPONSE)
+    payload["targets"][0]["exposure_plans"].append(
+        {"id": 51, "filter": "Luminance", "exposure_seconds": 30, "desired_count": 60, "completed_count": 0, "remaining_count": 60})
+    responses.get(url, json=payload)
+
+    sync_targets_into_scheduler(config, api)
+    with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
+        shared = conn.execute("SELECT id FROM exposureplan").fetchone()["id"]
+        conn.execute("UPDATE exposureplan SET accepted = 9")
+    with state.open_state_db(state.state_db_path_for(config.scheduler_db_path)) as conn:
+        state.link_exposure_plan(conn, 51, 5, shared, "Luminance")  # what the old matching produced
+
+    sync_targets_into_scheduler(config, api)
+
+    with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
+        rows = {r["id"]: (r["exposure"], r["desired"], r["accepted"]) for r in conn.execute("SELECT * FROM exposureplan")}
+    with state.open_state_db(state.state_db_path_for(config.scheduler_db_path)) as conn:
+        links = {l["rails_exposure_plan_id"]: l["scheduler_exposure_plan_id"] for l in state.exposure_plan_links_for_target(conn, 5)}
+    assert links[50] == shared and links[51] != shared
+    assert rows[shared] == (300, 20, 9)
+    assert rows[links[51]] == (30, 60, 0)
+
+
+@responses.activate
+def test_a_filter_change_in_the_hub_retires_the_old_scheduler_plan(telescope_config_yaml):
+    import copy
+
+    config = TelescopeConfig.load(telescope_config_yaml)
+    api = ObservatoryApiClient(config.api_base_url, config.api_key)
+    url = f"{config.api_base_url}/api/v1/telescopes/{config.slug}/active_targets"
+    changed = copy.deepcopy(ACTIVE_TARGETS_RESPONSE)
+    changed["targets"][0]["exposure_plans"][0]["filter"] = "Ha"
+    responses.get(url, json=ACTIVE_TARGETS_RESPONSE)
+    responses.get(url, json=changed)
+
+    sync_targets_into_scheduler(config, api)
+    with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
+        conn.execute("UPDATE exposureplan SET accepted = 2")
+    sync_targets_into_scheduler(config, api)
+
+    with scheduler_db.open_scheduler_db(config.scheduler_db_path) as conn:
+        rows = {r["filtername"]: (r["desired"], r["accepted"]) for r in conn.execute(
+            "SELECT t.filtername, p.desired, p.accepted FROM exposureplan p JOIN exposuretemplate t ON t.id = p.exposureTemplateId")}
+    assert rows == {"Luminance": (2, 2), "Ha": (20, 0)}

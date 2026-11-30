@@ -86,15 +86,32 @@ def sync_targets_into_scheduler(config: TelescopeConfig, api: ObservatoryApiClie
                 )
                 state.link_target(state_conn, target["id"], scheduler_target_id, project_id)
 
+                # Each Hub plan gets a Target Scheduler plan of its own, even
+                # when two share a filter. A row linked to a current plan is
+                # only matched through that link; if two plans were linked to
+                # one row (older robs), the first keeps it.
+                links = {link["rails_exposure_plan_id"]: link["scheduler_exposure_plan_id"]
+                         for link in state.exposure_plan_links_for_target(state_conn, target["id"])}
+                reserved = {links[plan["id"]] for plan in target["exposure_plans"] if plan["id"] in links}
+                claimed: set[int] = set()
                 for plan in target["exposure_plans"]:
                     template_id = scheduler_db.get_or_create_exposure_template(
                         sched_conn, config.nina_profile_id, plan["filter"], plan["exposure_seconds"]
                     )
+                    existing_id = links.get(plan["id"])
                     scheduler_plan_id = scheduler_db.upsert_exposure_plan(
                         sched_conn, config.nina_profile_id, scheduler_target_id, template_id,
                         plan.get("schedule_count", plan["desired_count"]), plan["exposure_seconds"],
+                        existing_id=None if existing_id in claimed else existing_id,
+                        exclude=claimed | (reserved - {existing_id}),
                     )
+                    claimed.add(scheduler_plan_id)
                     state.link_exposure_plan(state_conn, plan["id"], target["id"], scheduler_plan_id, plan["filter"])
+
+                # A plan whose filter changed in the Hub moved to a new row;
+                # the old one stops being imaged.
+                for orphan in reserved - claimed:
+                    scheduler_db.retire_exposure_plan(sched_conn, orphan)
 
                 # Plans removed in the Hub stop being imaged.
                 current = {plan["id"] for plan in target["exposure_plans"]}

@@ -10,6 +10,7 @@ from __future__ import annotations
 import sqlite3
 import time
 import uuid
+from collections.abc import Collection
 from contextlib import closing, contextmanager, suppress
 from datetime import datetime
 from pathlib import Path
@@ -236,15 +237,31 @@ def upsert_target(conn: sqlite3.Connection, project_id: int, name: str, ra_deg: 
 
 
 def upsert_exposure_plan(conn: sqlite3.Connection, profile_id: str, target_id: int, exposure_template_id: int, desired: int,
-                         exposure_seconds: float) -> int:
+                         exposure_seconds: float, existing_id: int | None = None, exclude: Collection[int] = ()) -> int:
     """The plan carries its own exposure time, so a template shared by plans
-    of different lengths (templates are matched by filter) doesn't decide it."""
+    of different lengths (templates are matched by filter) doesn't decide it.
+
+    A target can have several Hub plans with the same filter (e.g. 300 s and
+    30 s for bright cores), so a row is matched by the id we recorded, then
+    by target and template among the rows in no one else's hands (`exclude`),
+    the same exposure time first. Otherwise a new row is made."""
     cols = schema.EXPOSURE_PLAN_COLUMNS
-    row = conn.execute(
-        f"SELECT {cols['id']} FROM {schema.EXPOSURE_PLAN_TABLE} "
-        f"WHERE {cols['target_id']} = ? AND {cols['exposure_template_id']} = ?",
-        (target_id, exposure_template_id),
-    ).fetchone()
+    row = None
+    if existing_id is not None and existing_id not in exclude:
+        row = conn.execute(
+            f"SELECT {cols['id']} FROM {schema.EXPOSURE_PLAN_TABLE} "
+            f"WHERE {cols['id']} = ? AND {cols['target_id']} = ? AND {cols['exposure_template_id']} = ?",
+            (existing_id, target_id, exposure_template_id),
+        ).fetchone()
+    if row is None:
+        taken = sorted(exclude)
+        not_taken = f" AND {cols['id']} NOT IN ({', '.join('?' * len(taken))})" if taken else ""
+        row = conn.execute(
+            f"SELECT {cols['id']} FROM {schema.EXPOSURE_PLAN_TABLE} "
+            f"WHERE {cols['target_id']} = ? AND {cols['exposure_template_id']} = ?{not_taken} "
+            f"ORDER BY {cols['exposure']} = ? DESC, {cols['id']} LIMIT 1",
+            (target_id, exposure_template_id, *taken, exposure_seconds),
+        ).fetchone()
     if row:
         plan_id = row[cols["id"]]
         conn.execute(
