@@ -32,6 +32,7 @@ Common fields:
 | `work_dir` | scratch for this run, on local NVMe; every intermediate goes here |
 | `output_dir` | `work_dir/out`: where the outputs listed in result.json are written |
 | `pixinsight.wbpp_dir`, `pixinsight.engine` | `native` or `wbpp` (see below) |
+| `engine` | `pixinsight` or `siril`: which program runs the job (`engines:` in `altair.yaml`). Siril jobs follow this same contract; see `docs/siril.md` |
 
 Every input is given as `{sha256, path}`:
 - Raw lights and subs are NAS paths, read in place.

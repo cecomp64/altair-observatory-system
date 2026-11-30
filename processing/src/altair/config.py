@@ -313,6 +313,35 @@ class PixInsight(Loose):
     night_stack_engine: Literal["wbpp", "native"] = "native"   # "wbpp" once WBPP driving is verified (phase 0)
 
 
+class Siril(Loose):
+    """siril-cli for the job kinds ``engines`` gives to Siril (docs/siril.md)."""
+    executable: str = "C:/Program Files/Siril/bin/siril-cli.exe"
+    extra_args: list[str] = Field(default_factory=list)
+    priority: Literal["below_normal", "normal", "idle"] = "below_normal"
+    timeout_minutes: float = 360
+    tested_versions: list[str] = Field(default_factory=lambda: ["1.4.1"])
+    sigma_low: float = 3.0              # winsorized sigma clipping from 8 frames; percentile clipping below
+    sigma_high: float = 3.0
+    normalization: Literal["addscale", "add", "mulscale", "mul"] = "addscale"   # night stacks
+    weighting: Literal["wfwhm", "nbstars", "noise", "none"] = "wfwhm"           # night stacks
+    cosmetic_correction: bool = True    # -cc=dark: hot pixels found in the master dark
+
+
+class Engines(Loose):
+    """Which program runs each job kind. Merges need PixInsight's measure
+    phase and per-night weights, which Siril can't take."""
+    calib_master: Literal["pixinsight", "siril"] = "pixinsight"
+    project_reference: Literal["pixinsight", "siril"] = "pixinsight"
+    night_stack: Literal["pixinsight", "siril"] = "pixinsight"
+    merge: Literal["pixinsight"] = "pixinsight"
+
+    def for_kind(self, kind: str) -> str:
+        return getattr(self, kind.lower(), "pixinsight")
+
+    def uses(self, engine: str) -> bool:
+        return engine in (self.calib_master, self.project_reference, self.night_stack, self.merge)
+
+
 class DarkMatch(Loose):
     exposure_tolerance_s: float = 0.0
     temp_tolerance_c: float = 2.0
@@ -441,6 +470,8 @@ class AltairConfig(Loose):
     paths: Paths = Field(default_factory=Paths)
     storage: Storage = Field(default_factory=Storage)
     pixinsight: PixInsight = Field(default_factory=PixInsight)
+    siril: Siril = Field(default_factory=Siril)
+    engines: Engines = Field(default_factory=Engines)
     triggers: Triggers = Field(default_factory=Triggers)
     rigs: dict[str, Rig] = Field(default_factory=dict)
     aliases: dict[str, dict[str, str]] = Field(default_factory=dict)

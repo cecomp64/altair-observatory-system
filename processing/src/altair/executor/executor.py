@@ -1,5 +1,7 @@
-"""The executor (SPEC §6.5): runs queued jobs through PixInsight, one at a
-time on the configured instance slot.
+"""The executor (SPEC §6.5): runs queued jobs one at a time, each through
+the engine ``engines`` gives its kind: PixInsight on the configured instance
+slot, or Siril (docs/siril.md). Both follow the same job.json / result.json
+contract.
 
 For each job, in priority order (calibration masters, then references, then
 night stacks, then merges) and once its dependencies have succeeded:
@@ -9,7 +11,7 @@ night stacks, then merges) and once its dependencies have succeeded:
 2. Stage them (§7.7). Anything not yet readable puts the job in
    ``waiting_data``; it never holds the PixInsight slot.
 3. Check the work disk has room (about 3 × the input size × drizzle²).
-4. Write ``job.json``, run PixInsight, read ``result.json``.
+4. Write ``job.json``, run PixInsight or Siril, read ``result.json``.
 5. Publish the outputs (§6.6). A publish intent is recorded first, so a crash
    during publishing publishes again from the work directory on restart
    instead of running PixInsight again.
@@ -33,7 +35,7 @@ from typing import Any, Callable
 from altair import __version__, winapi
 from altair.catalog.db import Catalog, now_iso
 from altair.config import AltairConfig
-from altair.executor import pixinsight
+from altair.executor import pixinsight, siril
 from altair.executor.contract import ContractError, RunResult, read_result, write_job
 from altair.hub.reporters import enqueue_job
 from altair.planner.plan import plan_hash, resolve_plan
@@ -48,7 +50,7 @@ PRIORITY = {"CALIB_MASTER": 0, "PROJECT_REFERENCE": 1, "NIGHT_STACK": 2, "MERGE"
 ACTIVE = ("queued", "staging", "waiting_data", "running")
 DEAD = ("failed", "blocked", "skipped", "superseded")
 WAIT_RETRY_S = 600
-DISK_FACTOR = 3
+DISK_FACTOR = {"pixinsight": 3, "siril": 5}   # Siril: calibrated + registered float copies, links copied on Windows
 GB = 1024 ** 3
 
 
@@ -256,7 +258,7 @@ class Executor:
         marks = ",".join("?" * len(inputs))
         size = self.catalog.one(f"SELECT coalesce(sum(size_bytes), 0) AS n FROM blobs WHERE sha256 IN ({marks})", tuple(inputs))["n"]
         drizzle = int(plan.get("drizzle_scale") or 1)
-        need = DISK_FACTOR * size * drizzle * drizzle
+        need = DISK_FACTOR[self.config.engines.for_kind(job["kind"])] * size * drizzle * drizzle
         free = shutil.disk_usage(work).free
         fingerprint = f"DISK_SPACE_LOW:job:{job['id']}"
         with self.catalog.transaction() as tx:
@@ -301,6 +303,7 @@ class Executor:
 
         doc: dict[str, Any] = {"job_id": job["id"], "kind": job["kind"], "work_dir": str(work), "output_dir": str(work / "out"),
                                "altair_version": __version__, "plan_hash": job["plan_hash"],
+                               "engine": self.config.engines.for_kind(job["kind"]),
                                "pixinsight": {"wbpp_dir": self.config.pixinsight.wbpp_dir, "engine": self.config.pixinsight.night_stack_engine}}
         if job["kind"] == "CALIB_MASTER":
             doc["master"] = plan["master"]
@@ -329,21 +332,28 @@ class Executor:
         (run_dir / "out").mkdir(exist_ok=True)
         doc = {**doc, "work_dir": str(run_dir), "output_dir": str(run_dir / "out"), **({"phase": phase} if phase else {})}
         job_json = write_job(run_dir / "job.json", doc)
-        cfg = self.config.pixinsight
+        engine = self.config.engines.for_kind(job["kind"])
         started = time.monotonic()
-        outcome = self.run_process(pixinsight.command(cfg, job_json), self.log_path(job["id"]),
-                                   timeout_s=cfg.timeout_minutes * 60, priority=cfg.priority)
+        if engine == "siril":
+            name, cfg = "Siril", self.config.siril
+            outcome = siril.run_job(job_json, cfg, run=self.run_process, log_path=self.log_path(job["id"]),
+                                    timeout_s=cfg.timeout_minutes * 60)
+        else:
+            name, cfg = "PixInsight", self.config.pixinsight
+            outcome = self.run_process(pixinsight.command(cfg, job_json), self.log_path(job["id"]),
+                                       timeout_s=cfg.timeout_minutes * 60, priority=cfg.priority)
         if outcome.timed_out:
-            pixinsight.clear_stale_locks(cfg)
-            raise JobFailure(f"PixInsight timed out after {cfg.timeout_minutes:g} min")
+            if engine == "pixinsight":
+                pixinsight.clear_stale_locks(cfg)
+            raise JobFailure(f"{name} timed out after {cfg.timeout_minutes:g} min")
         try:
             result = read_result(run_dir)
         except ContractError as exc:
             raise JobFailure(f"{exc} (exit code {outcome.returncode}); see {self.log_path(job['id'])}") from exc
         if result.status != "ok":
-            raise JobFailure(f"PixInsight: {result.error or 'error'}")
+            raise JobFailure(f"{name}: {result.error or 'error'}")
         if outcome.returncode not in (0, None):
-            raise JobFailure(f"PixInsight exited with code {outcome.returncode}")
+            raise JobFailure(f"{name} exited with code {outcome.returncode}")
         log.info("job %s %s%s ran in %.0fs", job["id"], job["kind"], f" ({phase})" if phase else "", time.monotonic() - started)
         return result
 

@@ -685,6 +685,7 @@ and §17).
 | Hub integration (SPEC §5.1, §17) | **Built and tested:** config, catalog, header ingest, target resolution, outbox, commands, config sync, reconciliation, previews, `altair index`, and the CLI below. |
 | Integration points for the pipeline | `altair.frames.register` (a collected or indexed frame enters the catalog and the outbox), `altair.nights.close`, `altair.issues.raise_issue` / `resolve_issue` (mirrored to the Hub), and `plan_requests` (commands the planner must act on). |
 | SPEC phases 1–8: collector, NAS, S3 backup, cleanup, planner, staging, night stacks, calibration library, merger, issue and rerun loop, notifications, `altaird` daemon, disaster recovery | **Built and tested** with a fake PixInsight that follows the job contract (`processing/docs/pixinsight-cli.md`). Whole nights run end to end in the tests: `altaird` collects, plans, runs, merges and reports, and then the catalog is rebuilt from the NAS. |
+| Siril engine (`processing/docs/siril.md`) | **Built and tested.** `engines:` gives calibration masters, project references and night stacks to `siril-cli` under the same job contract; merges stay on PixInsight. Ran on Siril 1.4.1 against one real night (macOS); `tests/test_siril.py` runs a real Siril on synthetic star fields when one is installed. Not yet run on the Windows processing PC. |
 | SPEC phase 0: the PixInsight spike | **Open** (§9.3). The PJSR scripts (`src/altair/pjsr/`) have not run on a real PixInsight. Headless WBPP driving waits on the spike, so `night_stack_engine` defaults to `native` (ImageCalibration → StarAlignment → LocalNormalization → ImageIntegration). |
 
 #### 8.2.2 Configuration (`altair.yaml`)
@@ -1074,6 +1075,9 @@ keeps working against a newer Hub.
   - Whole nights through a fake PixInsight (`tests/fake_pixinsight.py`): masters,
     reference, stack, merge, gates, retries, crash recovery, missing flats and their
     auto-resolution, and the Hub reports.
+  - The Siril engine (`tests/test_siril.py`): a whole night through a real `siril-cli`
+    on synthetic star fields (masters, reference, stack, a frame that fails registration,
+    drizzle), skipped when no Siril is installed.
   - `altaird` end to end, followed by the disaster-recovery drill (a catalog rebuild,
     and a NAS replacement).
 - **Rig agent:** Target Scheduler sync against a throwaway SQLite schema (per-project

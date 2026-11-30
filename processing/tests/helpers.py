@@ -71,16 +71,17 @@ _counter = iter(range(1, 10**9))
 def add_frame(catalog, image_type="light", *, rig="esprit", night="2026-09-24", date_obs=None, target="#34 M31", hub_target_id=34,
               filter_="Ha", exposure=300.0, gain=100, offset=50, binning="1x1", sensor_temp=-10.0, rotator_pos=31250.0,
               focal_length=550.0, width=6248, height=4176, status="valid", telescope="esprit100", camera="asi2600mm", nas=True,
-              nas_root=None, **extra):
+              nas_root=None, content=None, **extra):
     """A frame row with its blob and a NAS replica, straight into the catalog
     (planning never reads image data). With ``nas_root`` the NAS file really
-    exists (its content hashes to the frame's SHA-256)."""
+    exists (its content hashes to the frame's SHA-256); ``content`` gives it
+    real image bytes."""
     import hashlib
     import json
     from pathlib import Path
 
     n = next(_counter)
-    content = f"frame-{n}".encode()
+    content = content if content is not None else f"frame-{n}".encode()
     sha = hashlib.sha256(content).hexdigest()
     # Increasing with n (so frames sort in creation order), whatever ran before.
     date_obs = date_obs or (datetime(2026, 9, 25, 6, 0, tzinfo=timezone.utc) + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")

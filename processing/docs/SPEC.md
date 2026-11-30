@@ -518,6 +518,19 @@ pixinsight:
   tested_versions: ["1.9.3"]              # altair doctor warns on any other version
   night_stack_engine: native              # native | wbpp; wbpp once headless WBPP driving passes the phase 0 spike (§6.5 fallback)
 
+engines:                                  # which program runs each job kind (§6.5; docs/siril.md)
+  calib_master: pixinsight                # pixinsight | siril
+  project_reference: pixinsight           # pixinsight | siril
+  night_stack: pixinsight                 # pixinsight | siril
+  merge: pixinsight                       # pixinsight only
+
+siril:                                    # used by the job kinds `engines` gives to Siril
+  executable: "C:/Program Files/Siril/bin/siril-cli.exe"
+  timeout_minutes: 360
+  priority: below_normal
+  tested_versions: ["1.4.1"]              # altair doctor warns on any other version
+  weighting: wfwhm                        # night stacks: wfwhm | nbstars | noise | none
+
 triggers:
   require_after_dawn: true
   scheduled_fallback_local: "09:00"
@@ -1033,6 +1046,14 @@ version, `NIGHT_STACK` switches (by config) to a native pipeline: `ImageCalibrat
 `CosmeticCorrection` → `Debayer` → `SubframeSelector` → `StarAlignment` (to the project
 reference) → `LocalNormalization` → `ImageIntegration`. The `job.json` / `result.json`
 contract does not change.
+
+**Siril engine:** `engines:` can give `CALIB_MASTER`, `PROJECT_REFERENCE` and
+`NIGHT_STACK` to Siril (`siril-cli`) instead (`docs/siril.md`). Altair drives Siril in
+short script steps under the same contract, timeout, Job Object and log. Night stacks are
+registered to the project reference by making it frame 1 of the registration sequence, so
+the master is in project geometry with uncovered pixels 0 (§9.1, §9.3). Siril's per-frame
+results have FWHM, weighted FWHM, eccentricity and star counts, but no PSF signal weight.
+`MERGE` stays on PixInsight, which merges Siril night masters as they are.
 
 ### 6.6 Verifier & Publisher
 
@@ -2120,7 +2141,7 @@ processing/
 │   │                 # cache.py, cleanup.py, s3_setup.py, scrub.py, catalog_backup.py, rebuild.py
 │   ├── catalog/      # db.py, models.py, migrations/
 │   ├── planner/      # grouping.py, matching.py, gates.py, plan.py
-│   ├── executor/     # pixinsight.py, winjob.py (Job Objects), queue.py
+│   ├── executor/     # pixinsight.py, siril.py (Siril engine), winjob.py (Job Objects), queue.py
 │   ├── projects/     # reference.py, merge.py, weights.py
 │   ├── issues/       # model.py, requirements.py, resolver.py, status_page.py
 │   ├── publish/      # verify.py, stamp.py, archive.py, report.py

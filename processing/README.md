@@ -1,7 +1,7 @@
 # processing (Altair)
 
 Fully automated, event-triggered astrophotography pre-processing: raw frames from a night's
-imaging session are calibrated and integrated headlessly with PixInsight WBPP into one master
+imaging session are calibrated and integrated headlessly with PixInsight WBPP (or Siril) into one master
 per (telescope, camera, filter, target) per night, plus optional weighted multi-night masters
 that reuse registration. Targets Windows + NINA: a processing PC collects frames from each
 rig PC's NINA folder (configured per rig) onto a required NAS, which is the canonical raw
@@ -28,7 +28,7 @@ SPEC v0.8 phases 1–8 and the Hub integration (§5.1, §17), as the Python pack
 | Collection (§7.3) | `collector` (rig polling, stability, double read, verified NAS writes, manifests), `ingest`, `frames`, `nights`, `triggers` |
 | Storage (§7) | `storage.locations` (NAS, S3 with conditional writes and checksums), `replicator`, `cleanup` (ledger, re-check before delete), `stager` (in place, cache, rig, S3, restores, approvals), `scrub`, `nas`, `s3_setup`, `catalog_backup`, `rebuild` |
 | Planning (§6.4, §8) | `planner.plan`, `planner.matching` (calibration rules, rotator, equipment events), `planner.projects` |
-| Processing (§6.5, §6.6) | `executor` (PixInsight runner, queue, retries, crash recovery), `pjsr/` (the PixInsight scripts), `publish` (checks, blobs, sidecars, viewing copies, Hub data products), `calibration` |
+| Processing (§6.5, §6.6) | `executor` (PixInsight runner, Siril engine, queue, retries, crash recovery), `pjsr/` (the PixInsight scripts), `publish` (checks, blobs, sidecars, viewing copies, Hub data products), `calibration` |
 | Multi-night (§9) | `projects.merge` (gates, MERGE planning), `projects.weights` |
 | Issues and alerts (§10) | `issues`, `issue_actions` (waive, resolve with a flat, flats plan), `notify` (toast, Pushover, ntfy, email), `status_page` |
 | Daemon (§4.1) | `daemon` (`altair serve`; every worker on its own thread), `doctor` (setup checks) |
@@ -39,6 +39,7 @@ SPEC v0.8 phases 1–8 and the Hub integration (§5.1, §17), as the Python pack
 ```bash
 uv sync --extra dev
 uv run pytest            # a fake PixInsight and a contract-checking fake Hub; whole nights end to end
+                         # tests/test_siril.py also runs a real siril-cli when one is found (ALTAIR_SIRIL=<path>; empty skips)
 uv run lint-imports      # never imports robs or hub
 uv run altair --config altair.yaml doctor
 uv run altair --config altair.yaml serve          # altaird in the foreground
@@ -46,6 +47,8 @@ uv run altair --config altair.yaml serve          # altaird in the foreground
 
 - [`docs/pixinsight-cli.md`](docs/pixinsight-cli.md): the job.json/result.json contract
   with PixInsight.
+- [`docs/siril.md`](docs/siril.md): the Siril engine for calibration masters, references
+  and night stacks (`engines:` in `altair.yaml`).
 - [`docs/dr-runbook.md`](docs/dr-runbook.md): disaster recovery.
 - [`docs/status-endpoint.md`](docs/status-endpoint.md): reports, JSON logs, the local
   status endpoint, Prometheus metrics and Home Assistant.
@@ -62,6 +65,10 @@ phase 0 spike on the processing PC needs to check:
 Headless WBPP driving is one of the things to verify. Until it is,
 `pixinsight.night_stack_engine` defaults to `native`: calibration, StarAlignment to
 the project reference, LocalNormalization and ImageIntegration, with the same contract.
+
+The Siril engine (`docs/siril.md`) has run on Siril 1.4.1 against one real night
+(macOS) and runs in the tests on synthetic star fields; it has not run on the
+Windows processing PC yet.
 
 Everything else is exercised by the tests, but not yet on real rigs, a real NAS or
 real nights.

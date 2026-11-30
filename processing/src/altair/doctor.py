@@ -162,6 +162,10 @@ class Doctor:
         self.ok_or(s, "PixInsight executable", exe.exists(), str(exe))
         self.ok_or(s, "PJSR runner", runner_path(cfg.pixinsight).exists(), str(runner_path(cfg.pixinsight)))
         self.pixinsight_version()
+        if cfg.engines.uses("siril"):
+            siril = Path(cfg.siril.executable)
+            self.ok_or(s, "Siril executable (siril-cli)", siril.exists(), str(siril))
+            self.siril_version()
         for name, path in (("work", cfg.paths.work_dir), ("cache", cfg.cache_dir), ("spool", cfg.paths.spool_dir)):
             target = path if path.exists() else path.parent
             try:
@@ -193,6 +197,21 @@ class Doctor:
             return
         good = any(version == t or version.startswith(t + ".") for t in tested)
         self.ok_or("this PC", "PixInsight version tested", good, f"{version} ({source}); tested: {', '.join(tested)}")
+
+    def siril_version(self) -> None:
+        """Siril's version is in the result of the last job it ran."""
+        tested = self.config.siril.tested_versions
+        version = None
+        if self.catalog is not None:
+            for row in self.catalog.query("SELECT result_json FROM jobs WHERE status = 'succeeded' AND result_json IS NOT NULL "
+                                          "ORDER BY finished_at DESC LIMIT 50"):
+                if version := (json.loads(row["result_json"]).get("software") or {}).get("siril"):
+                    break
+        if version is None:
+            self.add("this PC", "Siril version tested", "skip", "unknown until Siril has run a job")
+            return
+        good = any(version == t or version.startswith(t + ".") for t in tested)
+        self.ok_or("this PC", "Siril version tested", good, f"{version} (last job); tested: {', '.join(tested)}")
 
     def fast_disks(self) -> None:
         for name, path in (("work", self.config.paths.work_dir), ("cache", self.config.cache_dir)):
