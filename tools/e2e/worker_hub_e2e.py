@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 import yaml
 
@@ -107,6 +108,18 @@ def rails(hub_dir: str, code: str) -> str:
     return out.stdout.strip().splitlines()[-1] if out.stdout.strip() else ""
 
 
+PROFILE_ID = "11111111-1111-1111-1111-111111111111"
+
+
+def nina_profile_xml(filters: list[str]) -> str:
+    """A NINA profile file reduced to what robs reads: its filter wheel."""
+    entries = "".join(f"<a:FilterInfo><a:_name>{escape(name)}</a:_name><a:_position>{i}</a:_position></a:FilterInfo>"
+                      for i, name in enumerate(filters))
+    return ('<Profile xmlns="http://schemas.datacontract.org/2004/07/NINA.Profile"><FilterWheelSettings>'
+            '<FilterWheelFilters xmlns:a="http://schemas.datacontract.org/2004/07/NINA.Core.Model.Equipment">'
+            f"{entries}</FilterWheelFilters></FilterWheelSettings><Id>{PROFILE_ID}</Id><Name>e2e rig</Name></Profile>")
+
+
 def robs(*args: str) -> str:
     out = subprocess.run(["robs", *args], capture_output=True, text=True)
     if out.returncode:
@@ -134,16 +147,22 @@ def main() -> int:
       target = t.targets.schedulable.first or abort "no schedulable target on the telescope"
       print({{ key: k.plaintext_token, target: target.id, nina: target.nina_name, project: target.project.ts_project_name,
                plan: target.exposure_plans.first.id, tz: t.timezone, node: node.id,
+               filters: ExposurePlan.where(target: t.targets).distinct.pluck(:filter),
                before: node.processing_commands.where(kind: "night_ready").count }}.to_json)"""))
 
+    # Laid out like NINA's folder: Target Scheduler's database beside the
+    # Profiles folder, whose profile's filter wheel has the Hub's filters.
     work = Path(tempfile.mkdtemp(prefix="robs-e2e-"))
-    db = work / "schedulerdb.sqlite"
+    (work / "SchedulerPlugin").mkdir()
+    db = work / "SchedulerPlugin" / "schedulerdb.sqlite"
     sqlite3.connect(db).executescript(TS_SCHEMA)
+    (work / "Profiles").mkdir()
+    (work / "Profiles" / f"{PROFILE_ID}.profile").write_text(nina_profile_xml(info["filters"]), encoding="utf-8")
     (work / "subs").mkdir()
     config = work / "telescope.yml"
     config.write_text(yaml.safe_dump({
         "slug": args.telescope, "api_base_url": args.hub, "api_key": info["key"], "scheduler_db_path": str(db),
-        "subs_dir": str(work / "subs"), "nina_profile_id": "11111111-1111-1111-1111-111111111111",
+        "subs_dir": str(work / "subs"), "nina_profile_id": PROFILE_ID,
         "timezone": info["tz"],
     }))
 
