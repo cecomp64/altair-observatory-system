@@ -630,7 +630,7 @@ issues:
   auto_rerun_on_resolution: true
 
 notifications:
-  on: [success, partial, failure, issue_opened, issue_resolved]
+  "on": [success, partial, failure, issue_opened, issue_resolved]   # quoted: YAML reads a bare `on` as true
   channels:
     - type: windows_toast
     - type: pushover
