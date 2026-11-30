@@ -5,7 +5,8 @@
 <%= link_to "← #{@target.name}", target_path(@target), class: "absolute top-2 text-sm text-slate-500 hover:text-slate-700" %>
 <h1 class="text-2xl font-semibold">Exposure plans</h1>
 <p class="text-slate-500 text-sm mt-1 mb-6">
-  Ask for more frames, add a filter, or drop a plan nothing was captured for.
+  Ask for more frames, change a filter or exposure, add a filter, or drop a plan nothing was captured for.
+  Changing a filter or exposure on a plan that already has frames keeps those frames on the old row and starts a new one.
   <%= @target.telescope.name %> picks up the change at its next sync<%= "; a completed target reopens when it needs more frames" if @target.completed? %>.
 </p>
 
@@ -17,22 +18,41 @@
       </thead>
       <tbody class="divide-y divide-slate-100">
         <% @plans.each do |plan| %>
-          <tr id="<%= dom_id(plan) %>">
-            <td class="px-4 py-2 font-medium"><%= plan.filter %></td>
-            <td class="px-4 py-2"><%= plan.exposure_seconds %> s</td>
-            <td class="px-4 py-2 text-slate-500"><%= plan.completed_count %></td>
-            <td class="px-4 py-2 w-28">
-              <%= number_field_tag "target[plans][#{plan.id}][desired_count]", plan.desired_count, min: 1, class: field,
-                    aria: { label: "Frames wanted for #{plan.filter} #{plan.exposure_seconds}s" } %>
-            </td>
-            <td class="px-4 py-2">
-              <% if plan.removable? %>
-                <%= check_box_tag "target[plans][#{plan.id}][remove]", "1", false, aria: { label: "Remove #{plan}" } %>
-              <% else %>
-                <span class="text-xs text-slate-400" title="Frames were captured for this plan">—</span>
-              <% end %>
-            </td>
-          </tr>
+          <% if plan.retired? %>
+            <tr id="<%= dom_id(plan) %>" class="text-slate-400">
+              <td class="px-4 py-2"><%= plan.filter %></td>
+              <td class="px-4 py-2"><%= plan.exposure_seconds %> s</td>
+              <td class="px-4 py-2"><%= plan.completed_count %></td>
+              <td class="px-4 py-2 text-xs" colspan="2">Replaced — kept as the record of these frames</td>
+            </tr>
+          <% else %>
+            <tr id="<%= dom_id(plan) %>">
+              <td class="px-4 py-2 w-36">
+                <% if @train&.filter_names&.any? %>
+                  <%= select_tag "target[plans][#{plan.id}][filter]", options_for_select(@train.filter_names, plan.filter), class: field,
+                        aria: { label: "Filter for #{plan}" } %>
+                <% else %>
+                  <%= text_field_tag "target[plans][#{plan.id}][filter]", plan.filter, class: field, aria: { label: "Filter for #{plan}" } %>
+                <% end %>
+              </td>
+              <td class="px-4 py-2 w-32">
+                <%= number_field_tag "target[plans][#{plan.id}][exposure_seconds]", plan.exposure_seconds, min: 1, class: field,
+                      aria: { label: "Exposure seconds for #{plan}" } %>
+              </td>
+              <td class="px-4 py-2 text-slate-500"><%= plan.completed_count %></td>
+              <td class="px-4 py-2 w-28">
+                <%= number_field_tag "target[plans][#{plan.id}][desired_count]", plan.desired_count, min: 1, class: field,
+                      aria: { label: "Frames wanted for #{plan.filter} #{plan.exposure_seconds}s" } %>
+              </td>
+              <td class="px-4 py-2">
+                <% if plan.removable? %>
+                  <%= check_box_tag "target[plans][#{plan.id}][remove]", "1", false, aria: { label: "Remove #{plan}" } %>
+                <% else %>
+                  <span class="text-xs text-slate-400" title="Frames were captured for this plan">—</span>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
         <% end %>
       </tbody>
     </table>

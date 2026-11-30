@@ -10,9 +10,11 @@ module AstroChartsHelper
   # The limit depends on where the object is, so one shaded limit (the first
   # object's) only suits objects close together, like mosaic panels. With
   # `each_limit: true` every object gets its own dashed limit in its colour.
-  # `previews` ([{ key:, label:, result: }]) are drawn hidden, with their
-  # limits, for the horizon-preview controller to show on hover. With no
-  # results the chart still draws the night, for previews to appear on.
+  # `previews` ([{ key:, label:, result:, shown: }]) are drawn with their
+  # limits for the horizon-preview controller to show on hover; they're
+  # hidden unless `shown`, which marks the one to show when nothing is
+  # hovered. With no results the chart still draws the night, for previews
+  # to appear on.
   def altitude_chart(results, labels:, night:, height: "h-72", now_line: true, each_limit: false, previews: [])
     results = results.is_a?(Array) ? results : [ results ] # (Array() would splat a Struct)
     return tag.p("No coordinates to chart.", class: "text-sm text-slate-400") if results.empty? && previews.empty?
@@ -42,7 +44,8 @@ module AstroChartsHelper
                     backgroundColor: "rgba(148, 163, 184, 0.15)" }
     end
     previews.each do |preview|
-      shared = { hidden: true, hideInLegend: true, previewKey: preview[:key], borderColor: "#e11d48", pointRadius: 0 }
+      shared = { hidden: !preview[:shown], previewDefault: !!preview[:shown], hideInLegend: true, previewKey: preview[:key],
+                 borderColor: "#e11d48", pointRadius: 0 }
       datasets << shared.merge(label: preview[:label], data: series.(preview[:result].altitudes), borderWidth: 2, tension: 0.2)
       datasets << shared.merge(label: "#{preview[:label]} limit", data: series.(preview[:result].limits), borderWidth: 1, borderDash: [ 4, 4 ])
     end

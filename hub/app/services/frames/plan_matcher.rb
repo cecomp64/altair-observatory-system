@@ -7,9 +7,10 @@ module Frames
     def match(frame)
       return nil unless frame.light? && frame.target && frame.filter && frame.exposure_s
 
-      frame.target.exposure_plans.find do |plan|
-        plan.filter == frame.filter && (plan.exposure_seconds - frame.exposure_s.to_f).abs <= ExposurePlan::EXPOSURE_MATCH_TOLERANCE_S
-      end
+      # A plan that still wants frames wins over one retired when its filter or
+      # exposure was replaced, so switching back doesn't feed the old record.
+      matches = frame.target.exposure_plans.select { |plan| plan.matches?(frame.filter, frame.exposure_s) }
+      matches.find { |plan| !plan.retired? } || matches.first
     end
   end
 end

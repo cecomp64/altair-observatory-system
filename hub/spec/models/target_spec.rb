@@ -17,8 +17,8 @@ RSpec.describe Target, type: :model do
 
     it "computes the weighted percentage across all exposure plans" do
       target = create(:target)
-      create(:exposure_plan, target: target, desired_count: 10, completed_count: 5)
-      create(:exposure_plan, target: target, desired_count: 10, completed_count: 5)
+      create(:exposure_plan, target: target, filter: "Luminance", desired_count: 10, completed_count: 5)
+      create(:exposure_plan, target: target, filter: "Ha", desired_count: 10, completed_count: 5)
 
       expect(target.percent_complete).to eq(50.0)
     end
@@ -27,16 +27,16 @@ RSpec.describe Target, type: :model do
   describe "#fully_captured?" do
     it "is false when any exposure plan is incomplete" do
       target = create(:target)
-      create(:exposure_plan, target: target, desired_count: 10, completed_count: 10)
-      create(:exposure_plan, target: target, desired_count: 10, completed_count: 9)
+      create(:exposure_plan, target: target, filter: "Luminance", desired_count: 10, completed_count: 10)
+      create(:exposure_plan, target: target, filter: "Ha", desired_count: 10, completed_count: 9)
 
       expect(target.fully_captured?).to be(false)
     end
 
     it "is true when every exposure plan has met its desired count" do
       target = create(:target)
-      create(:exposure_plan, target: target, desired_count: 10, completed_count: 10)
-      create(:exposure_plan, target: target, desired_count: 5, completed_count: 5)
+      create(:exposure_plan, target: target, filter: "Luminance", desired_count: 10, completed_count: 10)
+      create(:exposure_plan, target: target, filter: "Ha", desired_count: 5, completed_count: 5)
 
       expect(target.fully_captured?).to be(true)
     end

@@ -20,6 +20,10 @@ class TargetPlansController < ApplicationController
           next errors << "#{plan}: frames were already captured, so it can't be removed" unless plan.removable?
 
           plan.destroy!
+        elsif plan.retired?
+          next # a closed plan is history; it only goes away with the target
+        elsif identity_changed?(plan, attrs)
+          replace_plan(plan, attrs, errors)
         elsif attrs[:desired_count].present? && attrs[:desired_count].to_i != plan.desired_count
           plan.update(desired_count: attrs[:desired_count].to_i) or errors.concat(plan.errors.full_messages.map { |m| "#{plan.filter}: #{m}" })
         end
@@ -51,13 +55,44 @@ class TargetPlansController < ApplicationController
 
   private
 
+  # Did the member pick a different filter or exposure for this plan?
+  def identity_changed?(plan, attrs)
+    filter = attrs[:filter].to_s.strip
+    seconds = attrs[:exposure_seconds].to_s.strip
+    filter_changed = filter.present? && (@train&.canonical_filter(filter) || filter) != plan.filter
+    seconds_changed = seconds.present? && seconds.to_i != plan.exposure_seconds
+    filter_changed || seconds_changed
+  end
+
+  # A plan nothing was captured for is simply edited. Once frames exist, they
+  # stay on the old row, which is closed at what was captured, and the new
+  # filter / exposure gets a row of its own, so the record of the work done
+  # (and what the frames were taken with) never changes.
+  def replace_plan(plan, attrs, errors)
+    filter = attrs[:filter].presence || plan.filter
+    seconds = attrs[:exposure_seconds].presence || plan.exposure_seconds
+    count = attrs[:desired_count].presence || plan.desired_count
+
+    if plan.removable?
+      plan.update(filter: filter, exposure_seconds: seconds, desired_count: count) or
+        errors.concat(plan.errors.full_messages.map { |m| "#{plan.filter}: #{m}" })
+    else
+      replacement = @target.exposure_plans.build(filter: filter, exposure_seconds: seconds, desired_count: count)
+      if replacement.save
+        plan.retire!
+      else
+        errors.concat(replacement.errors.full_messages.map { |m| "#{filter} #{seconds}s: #{m}" })
+      end
+    end
+  end
+
   def set_target
     @target = Target.find(params[:target_id])
     authorize @target, :manage?
     redirect_to(@target, alert: "Draft and cancelled targets can't be changed here.") if @target.draft? || @target.cancelled?
   end
 
-  # plans: { "<id>" => { desired_count, remove } }; only those two are read.
+  # plans: { "<id>" => { filter, exposure_seconds, desired_count, remove } }
   def plan_params
     params.fetch(:target, {}).permit(plans: {}, new_plan: [ :filter, :exposure_seconds, :desired_count ])
   end

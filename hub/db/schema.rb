@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_10_000022) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_015510) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -177,6 +177,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_10_000022) do
     t.string "filter", null: false
     t.integer "integrated_count", default: 0, null: false
     t.decimal "integrated_seconds", precision: 12, scale: 2, default: "0.0", null: false
+    t.datetime "retired_at"
     t.bigint "target_id", null: false
     t.datetime "updated_at", null: false
     t.integer "usable_count", default: 0, null: false

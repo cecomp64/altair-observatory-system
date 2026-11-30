@@ -23,12 +23,14 @@
     </div>
     <% labels = @objects.map { |object| [ object["name"], object["panel"].presence && "panel #{object['panel']}" ].compact.join(" · ") } %>
     <% previews = @results.filter_map { |object| (result = @result_visibility[object.id]) && { key: "object-#{object.id}", label: object.primary_name, result: result } } %>
+    <%# With nothing added yet, show the top result so the chart has an object and its horizon. %>
+    <% previews.first[:shown] = true if @objects.empty? && previews.any? %>
     <% if @objects.any? || previews.any? %>
       <%= altitude_chart(@object_visibility, labels: labels, night: @night, each_limit: true, previews: previews) %>
       <p class="text-xs text-slate-400 mt-2">
         Altitude through the night, local time; the darker the band, the darker the sky.
         <%= @objects.size > 1 ? "Each object's dashed line is" : "The dashed line is" %> <%= telescope.name %>'s horizon in the object's direction, or the minimum altitude if that's higher: below it the object can't be imaged.
-        <% if previews.any? %>Point at a search result to preview it.<% end %>
+        <% if previews.any? %><%= @objects.empty? ? "Showing #{previews.first[:label]}; point at another search result to preview it." : "Point at a search result to preview it." %><% end %>
       </p>
     <% else %>
       <p class="text-sm text-slate-400 py-6 text-center">Search for an object to see how it clears <%= telescope.name %>'s horizon tonight.</p>

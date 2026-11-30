@@ -138,6 +138,14 @@ RSpec.describe "ProjectWizard", type: :request do
     expect(response.body).to match(/h clear tonight|Not clear of the horizon/)
   end
 
+  it "shows the top search result and its horizon before any object is added" do
+    choose_train
+    get project_wizard_objects_path(q: "andromeda")
+    preview, preview_limit = chart_datasets.select { |d| d["previewKey"] == "object-#{m31.id}" }
+    expect([ preview, preview_limit ]).to all(include("hidden" => false, "previewDefault" => true))
+    expect(response.body).to include("Showing Andromeda Galaxy; point at another search result to preview it.")
+  end
+
   it "gives each object its own limit when there are several" do
     choose_train
     post project_wizard_add_object_path, params: { astro_object_id: m31.id }

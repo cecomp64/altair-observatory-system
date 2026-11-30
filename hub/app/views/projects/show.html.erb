@@ -87,11 +87,14 @@
           <span class="flex items-center gap-3">
             <%= render "targets/scheduling_badge", target: target %>
             <span class="text-sm text-slate-500"><%= target.percent_complete %>%</span>
+            <% if policy(target).manage? && !target.draft? && !target.cancelled? %>
+              <%= link_to "Edit exposures", edit_target_plans_path(target), class: "text-xs text-indigo-600 hover:underline" %>
+            <% end %>
           </span>
         </div>
         <ul class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-600">
           <% target.exposure_plans.sort_by(&:id).each do |plan| %>
-            <li class="rounded-lg bg-slate-50 px-2 py-1"><span class="font-medium"><%= plan.filter %></span> <%= plan.exposure_seconds %>s · <%= plan.completed_count %>/<%= plan.desired_count %></li>
+            <li class="rounded-lg bg-slate-50 px-2 py-1 <%= "opacity-60" if plan.retired? %>"><span class="font-medium"><%= plan.filter %></span> <%= plan.exposure_seconds %>s · <%= plan.retired? ? "#{plan.completed_count} (replaced)" : "#{plan.completed_count}/#{plan.desired_count}" %></li>
           <% end %>
         </ul>
       </li>
