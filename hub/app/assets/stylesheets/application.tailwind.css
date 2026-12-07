@@ -7,6 +7,16 @@
   }
 }
 
+/* iOS Safari zooms the page when a focused field has a font size under 16px. Keep fields at 16px on
+   touch devices instead of disabling pinch-zoom. Unlayered, so it beats Tailwind's text-sm utilities. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* Altair's Markdown reports (DataProductsController#report). */
 @layer components {
   .altair-report { @apply text-sm text-slate-700 overflow-x-auto; }
