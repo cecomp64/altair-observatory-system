@@ -1,8 +1,9 @@
 module Catalogue
-  # Fetches catalogue sources: OpenNGC from GitHub, LDN/LBN via VizieR TAP.
+  # Fetches catalogue sources: OpenNGC from GitHub, LDN/LBN/Sharpless via VizieR TAP.
   module Downloader
     VIZIER_TAP_URL = "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync".freeze
-    IMPORTERS = { "openngc" => OpenNgcImporter, "ldn" => LdnImporter, "lbn" => LbnImporter }.freeze
+    IMPORTERS = { "openngc" => OpenNgcImporter, "ldn" => LdnImporter, "lbn" => LbnImporter,
+                  "sharpless" => SharplessImporter }.freeze
 
     module_function
 
@@ -11,6 +12,7 @@ module Catalogue
       when "openngc" then get(OpenNgcImporter::URL)
       when "ldn" then tap(LdnImporter::QUERY)
       when "lbn" then tap(LbnImporter::QUERY)
+      when "sharpless" then tap(SharplessImporter::QUERY)
       else raise ArgumentError, "unknown catalogue #{catalogue.inspect}"
       end
     end

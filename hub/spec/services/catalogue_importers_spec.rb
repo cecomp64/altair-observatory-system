@@ -39,4 +39,13 @@ RSpec.describe "Catalogue importers" do
     expect(AstroObject.find_by_alias("LDN1235")).to have_attributes(object_type: "Dark Nebula", source: "ldn")
     expect(AstroObject.find_by_alias("LBN 331").dec_deg.to_f).to eq(44.0)
   end
+
+  it "imports Sharpless HII regions under Sh2-N and Sharpless N" do
+    result = Catalogue::SharplessImporter.import(fixture("sharpless_sample.csv"))
+
+    expect(result.to_h).to include("imported" => 2, "skipped" => 1)
+    sh155 = AstroObject.find_by_alias("Sharpless 155")
+    expect(sh155).to have_attributes(primary_name: "Sh2-155", object_type: "HII Region", source: "sharpless")
+    expect(AstroObject.find_by_alias("Sh 2-155")).to eq(sh155)
+  end
 end

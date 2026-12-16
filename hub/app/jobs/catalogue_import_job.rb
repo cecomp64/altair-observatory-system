@@ -1,4 +1,4 @@
-# Downloads and imports a catalogue (openngc, ldn, lbn). Progress and the
+# Downloads and imports a catalogue (openngc, ldn, lbn, sharpless). Progress and the
 # result are kept in the cache for the admin catalogue page.
 class CatalogueImportJob < ApplicationJob
   queue_as :default

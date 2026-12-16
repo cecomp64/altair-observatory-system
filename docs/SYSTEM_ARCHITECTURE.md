@@ -334,7 +334,7 @@ erDiagram
 | `users` | Devise auth, `role` (member / admin), `notify_email`, `notify_discord`, `discord_webhook_url`; SJAA link: `sjaa_person_id` (unique), `sjaa_linked_at`, `sjaa_membership_active`, `sjaa_membership_expires_on` (nil = lifetime), `sjaa_membership_checked_at` |
 | `telescopes` | `slug`, `name`, `latitude`, `longitude`, `elevation_m`, **`timezone`**, `min_altitude_deg`, `default_optical_train_id`, `active`, `self_serve_submit`, `requires_sjaa_membership`, `worker_last_heartbeat_at`, `worker_status`; `horizon_file` attachment, parsed into `horizon_points` (jsonb) when it is attached |
 | `optical_trains` | `telescope_id`, `key` (unique per telescope, = Altair rig), `camera_name`, `camera_type` (mono / osc), `bayer_pattern`, `pixel_size_um`, `sensor_width_px`, `sensor_height_px`, `focal_length_mm`, `has_rotator`, `filters` jsonb (`[{name, aliases}]`), `header_aliases` jsonb, `active`. A train missing optics is left out of the processing config. |
-| `astro_objects` | `primary_name`, `ra_deg`, `dec_deg`, `object_type`, `magnitude`, sizes, `position_angle_deg`, `constellation`, `source` (openngc / ldn / lbn / telescopius / aavso / cobs / custom), `source_ref`, `created_by_id`. Trigram index on the name. |
+| `astro_objects` | `primary_name`, `ra_deg`, `dec_deg`, `object_type`, `magnitude`, sizes, `position_angle_deg`, `constellation`, `source` (openngc / ldn / lbn / sharpless / telescopius / aavso / cobs / custom), `source_ref`, `created_by_id`. Trigram index on the name. |
 | `object_aliases` | `astro_object_id`, `name`, `normalized_name` (trigram + btree), `catalog` |
 | `dynamic_catalogues` | One row per list in `Catalogue::Dynamic::SOURCES` (`key`, e.g. `aavso_campaigns`): `attempted_at`, `refreshed_at`, `last_error`, `last_result` |
 | `dynamic_catalogue_entries` | `dynamic_catalogue_id`, `astro_object_id` (unique together), `first_seen_at`, `last_seen_at`, `removed_at` (set when the object drops off the list; cleared, with a new `first_seen_at`, if it returns), `details` jsonb (what the list says, e.g. an AAVSO star's campaigns with their dates, cadence and filters, or a comet's current magnitude, peak and perihelion dates and position). Objects stay in the catalogue after they leave a list. |
@@ -625,7 +625,7 @@ aren't alerted twice.
 | `ProgressRecomputeJob` | Debounced per target after frame batches and products, and daily at 04:00 |
 | `FrameFovMatchJob` | After frame batches |
 | `NodeHealthJob` | Every 10 minutes: alerts admins about nodes with no heartbeat for 30 minutes |
-| `CatalogueImportJob` | From `/admin/catalogue` (OpenNGC, LDN, LBN) |
+| `CatalogueImportJob` | From `/admin/catalogue` (OpenNGC, LDN, LBN, Sharpless) |
 | `DynamicCatalogueRefreshJob` | Every 6 hours for each dynamic catalogue (AAVSO Alerts & Campaigns, Bright comets), or one list from `/admin/catalogue` |
 | `ShowcaseSurveyFetchJob` | A survey image (SkyView) for an object's showcase |
 | `NotifyOwnerJob`, `AdminAlertJob` | Notifications (§7.4) |
@@ -855,7 +855,7 @@ Every feature of the desktop app is in the Hub or Altair:
 
 | Feature | Where now |
 |---|---|
-| Object catalogue, OpenNGC / LDN / LBN import, aliases, fuzzy search | `/objects`, `/admin/catalogue` |
+| Object catalogue, OpenNGC / LDN / LBN / Sharpless import, aliases, fuzzy search | `/objects`, `/admin/catalogue` |
 | Telescopius name resolution with caching | `Catalogue::NameResolver` |
 | Custom objects | `/objects/new` |
 | Altitude charts, twilight, Moon, best viewing | `/objects/:id`, project visibility |
