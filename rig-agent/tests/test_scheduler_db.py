@@ -91,6 +91,7 @@ def test_rows_are_written_the_way_target_scheduler_writes_them(scheduler_db_path
         project = conn.execute("SELECT * FROM project WHERE Id = ?", (project_id,)).fetchone()
         assert (project["state"], project["priority"], project["minimumaltitude"]) == (1, 1, 30)
         assert project["guid"] and project["createdate"]
+        assert project["usecustomhorizon"] == 1
         assert None not in (project["minimumtime"], project["usecustomhorizon"], project["horizonoffset"], project["meridianwindow"],
                             project["filterswitchfrequency"], project["ditherevery"], project["enablegrader"])
         weights = conn.execute("SELECT name FROM ruleweight WHERE projectid = ?", (project_id,)).fetchall()
@@ -142,3 +143,11 @@ def test_backup_failure_raises_and_leaves_no_partial_copy(scheduler_db_path):
 
     with pytest.raises(scheduler_db.SchedulerBackupError, match="Couldn't back up"):
         scheduler_db.backup_scheduler_db(scheduler_db_path)
+
+
+def test_existing_hub_project_is_switched_to_the_custom_horizon(scheduler_db_path):
+    with scheduler_db.open_scheduler_db(scheduler_db_path) as conn:
+        project_id = scheduler_db.upsert_hub_project(conn, PROFILE_ID, "#P12 Andromeda deep", priority=1, min_altitude=30)
+        conn.execute("UPDATE project SET usecustomhorizon = 0 WHERE Id = ?", (project_id,))
+        scheduler_db.upsert_hub_project(conn, PROFILE_ID, "#P12 Andromeda deep", priority=1, min_altitude=30, existing_id=project_id)
+        assert conn.execute("SELECT usecustomhorizon FROM project WHERE Id = ?", (project_id,)).fetchone()[0] == 1

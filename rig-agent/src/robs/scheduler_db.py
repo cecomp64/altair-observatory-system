@@ -145,7 +145,7 @@ def upsert_hub_project(conn: sqlite3.Connection, profile_id: str, name: str, pri
         ).fetchone()
     if row:
         values = {cols["name"]: name, cols["priority"]: ts_priority(priority), min_alt: min_altitude or 0,
-                  cols["state"]: schema.PROJECT_STATE_ACTIVE, **settings}
+                  cols["state"]: schema.PROJECT_STATE_ACTIVE, **schema.PROJECT_ENFORCED, **settings}
         conn.execute(
             f"UPDATE {schema.PROJECT_TABLE} SET {', '.join(f'{column} = ?' for column in values)} WHERE {cols['id']} = ?",
             (*values.values(), row[cols["id"]]),

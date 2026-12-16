@@ -58,6 +58,9 @@ PROJECT_SETTING_COLUMNS = {
     "dither_every": "ditherevery",
 }
 
+# Written on every sync of a Hub project too, so older rows are corrected.
+PROJECT_ENFORCED = {"usecustomhorizon": 1}
+
 # Target Scheduler project states: 0 = draft, 1 = active, 2 = inactive, 3 = closed.
 PROJECT_STATE_ACTIVE = 1
 PROJECT_STATE_INACTIVE = 2
@@ -67,11 +70,12 @@ PROJECT_PRIORITY_LOW = 0
 PROJECT_PRIORITY_NORMAL = 1
 PROJECT_PRIORITY_HIGH = 2
 
-# What the plugin's UI writes for a new project. The plugin reads these
-# columns into non-nullable fields, so a project row needs all of them.
+# What the plugin's UI writes for a new project, except usecustomhorizon:
+# robs projects always use the profile's custom horizon. The plugin reads
+# these columns into non-nullable fields, so a project row needs all of them.
 PROJECT_DEFAULTS = {
     "minimumtime": 30,
-    "usecustomhorizon": 0,
+    "usecustomhorizon": 1,
     "horizonoffset": 0,
     "meridianwindow": 0,
     "filterswitchfrequency": 0,
