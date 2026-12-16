@@ -2,6 +2,7 @@ module Catalogue
   # Lynds Dark Nebulae (VizieR VII/7A).
   class LdnImporter < Importer
     QUERY = 'SELECT LDN, "_RA.icrs" AS ra_icrs, "_DE.icrs" AS dec_icrs, Area, Opacity FROM "VII/7A/ldn"'.freeze
+    ASU = { source: "VII/7A/ldn", columns: "LDN,Area,Opacity" }.freeze
 
     private
 
