@@ -2,6 +2,7 @@ module Catalogue
   # Sharpless HII regions, Sh2 (VizieR VII/20).
   class SharplessImporter < Importer
     QUERY = 'SELECT Sh2, "_RA.icrs" AS ra_icrs, "_DE.icrs" AS dec_icrs, Diam FROM "VII/20/catalog"'.freeze
+    ASU = { source: "VII/20/catalog", columns: "Sh2,Diam" }.freeze
 
     private
 

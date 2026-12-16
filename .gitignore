@@ -4,3 +4,4 @@ __pycache__/
 .pytest_cache/
 .venv/
 .import_linter_cache/
+.DS_Store

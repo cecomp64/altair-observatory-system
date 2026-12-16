@@ -2,6 +2,7 @@ module Catalogue
   # Lynds Bright Nebulae (VizieR VII/9).
   class LbnImporter < Importer
     QUERY = 'SELECT Seq, "_RA.icrs" AS ra_icrs, "_DE.icrs" AS dec_icrs, Diam1, Bright FROM "VII/9/catalog"'.freeze
+    ASU = { source: "VII/9/catalog", columns: "Seq,Diam1,Bright" }.freeze
 
     private
 
