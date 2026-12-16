@@ -1,5 +1,5 @@
 namespace :catalogue do
-  desc "Import a catalogue: openngc, ldn, lbn or all. FILE=path imports a local copy instead of downloading."
+  desc "Import a catalogue: openngc, ldn, lbn, sharpless or all. FILE=path imports a local copy instead of downloading."
   task :import, [ :catalogue ] => :environment do |_, args|
     catalogues = args[:catalogue].to_s == "all" || args[:catalogue].blank? ? Catalogue::Downloader::IMPORTERS.keys : [ args[:catalogue] ]
     catalogues.each do |catalogue|
