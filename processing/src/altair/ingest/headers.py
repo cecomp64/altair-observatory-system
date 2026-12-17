@@ -110,6 +110,7 @@ def parse_date_obs(value: Any) -> datetime | None:
     if not value:
         return None
     text = str(value).strip().replace("Z", "")
+    text = re.sub(r"(\.\d{6})\d+$", r"\1", text)  # NINA 3.2 writes 7 fractional digits; %f takes at most 6
     for fmt in ("%Y-%m-%dT%H:%M:%S.%f", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
         try:
             return datetime.strptime(text, fmt).replace(tzinfo=timezone.utc)

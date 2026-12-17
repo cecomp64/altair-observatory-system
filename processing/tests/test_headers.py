@@ -37,3 +37,13 @@ def test_xisf_header(tmp_path):
     path.write_bytes(b"XISF0100" + struct.pack("<I", len(xml)) + b"\0" * 4 + xml)
     header = read_header(path)
     assert header == {"IMAGETYP": "LIGHT", "EXPTIME": 300.0, "NAXIS1": 60, "NAXIS2": 40}
+
+
+def test_date_obs_with_seven_fractional_digits():
+    # NINA 3.2 writes DATE-OBS with 100 ns precision; the extra digit is dropped.
+    parsed = parse_date_obs("2026-12-16T12:41:26.6700689")
+    assert parsed is not None
+    assert (parsed.year, parsed.month, parsed.day) == (2026, 12, 16)
+    assert (parsed.hour, parsed.minute, parsed.second, parsed.microsecond) == (12, 41, 26, 670068)
+    assert parse_date_obs("2026-12-16T12:41:26.6700689Z") == parsed
+    assert parse_date_obs("2026-12-16T12:41:26.670068") == parsed
