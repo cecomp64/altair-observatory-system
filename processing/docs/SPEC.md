@@ -3,7 +3,8 @@
 **Status:** Draft v0.8
 **Date:** 2026-09-25
 **Target platform:** Windows 10/11 (x64). Each telescope has its own NINA mini PC that
-saves locally. A **NAS (required)** is the single raw-data store and archive. A separate,
+saves locally. A **NAS** is the single raw-data store and archive (a small site can run
+without one: **no-NAS mode**, §7.12). A separate,
 more powerful processing PC runs PixInsight 1.9.x with WBPP 2.x. It collects frames from
 each rig PC onto the NAS, processes them in place from the NAS, and backs everything up
 to Amazon S3. Everything is on the same wired Ethernet network.
@@ -407,8 +408,11 @@ storage:                                  # see §7
     max_size_gb: 200
     min_free_gb: 50
     pin: [calibration_master, project_reference, night_master, multi_night_master]   # small; merges never wait on the network
+  originals:                              # §7.12: raw frames read where they were found (rig folders, `altair index` folders)
+    read_in_place: null                   # null: only without a NAS (no-NAS mode); true: also when the NAS copy is unusable; false: copy into the cache
+    read_verify: none                     # none | sample | all: re-hash originals before a job (their size is always checked)
   locations:                              # rig locations (rig:<name>) come from `rigs:` below
-    - name: nas                           # REQUIRED — working store (recent bulk data) + permanent home of masters
+    - name: nas                           # required unless no-NAS mode (§7.12) — working store (recent bulk data) + permanent home of masters
       kind: fs
       root: "//nas/astro"                 # SMB 3 recommended (an NFS mount via UNC also works)
       credential_target: "altair-nas"
@@ -1625,6 +1629,33 @@ E:\AltairWork\<job-id>\                        # WBPP output dir: all intermedia
 E:\AltairCache\blobs\<aa>\<sha256>.<ext>       # pinned masters/references, S3 fetches
 C:\ProgramData\Altair\{altair.yaml, state\altair.db, state\logs\, state\cleanup-ledger\}
 ```
+
+### 7.12 No-NAS mode
+
+A site without a NAS leaves `nas` out of `storage.locations`. Altair then works on the
+raw frames **where they are** and never copies them:
+
+- **Collection.** The collector still watches each rig's `raw_root`, waits for stable,
+  closed files and double-reads them, but it hashes each frame in place and registers it as
+  a `rig:<name>` replica. There is no spool and no NAS write. It still owns closing a night
+  (final scan, manifest); the manifest is a metadata blob in the cache.
+- **`altair index <dir>`** (without `--adopt`) catalogues an existing folder as read-only
+  `external:<dir>` replicas, as it does with a NAS.
+- **Staging.** Raw lights and raw calibration subs are handed to PixInsight or Siril by
+  their original paths (`storage.originals.read_in_place`, on by default without a NAS).
+  An original is used only if its size still matches the catalogued blob, and, per
+  `originals.read_verify`, its SHA-256. A file that changed is marked `corrupt` and raises
+  `INTEGRITY_MISMATCH`, and the job waits with `DATA_UNAVAILABLE`.
+- **Outputs.** Masters, references, calibrated subs and manifests stay in the cache, where
+  a sole copy is never evicted, with viewing copies in `paths.published`. Nothing is written
+  into a rig's NINA folder. Size `storage.cache` for every master and calibrated sub kept.
+- **Cleanup.** Rig cleanup needs verified NAS (and S3) copies, so without a NAS it never
+  deletes an original. Removing old frames from the NINA folders is up to the operator.
+- **What a NAS would add:** a second on-site copy of every raw frame, scrubbing, the
+  catalog backup to the NAS (§7.9), and a rebuild of the catalog from the NAS alone. With S3
+  configured, raw frames are still backed up to the bucket.
+
+`altair doctor` reports "no-NAS mode" instead of a missing NAS.
 
 ---
 

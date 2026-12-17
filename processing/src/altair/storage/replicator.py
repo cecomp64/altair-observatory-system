@@ -73,7 +73,9 @@ class Replicator:
         return self.catalog.query(sql, tuple(classes))
 
     def source_path(self, sha256: str) -> Path | None:
-        """Spool, then cache, then the NAS: whatever is local and verified."""
+        """Spool, then cache, then the NAS: whatever is local and verified.
+        Then (no-NAS mode) the original on a rig or in an indexed folder, if
+        its size still matches; the upload checks its SHA-256."""
         spooled = self.catalog.one("SELECT path FROM spool_files WHERE sha256 = ?", (sha256,))
         if spooled and Path(spooled["path"]).exists():
             return Path(spooled["path"])
@@ -82,6 +84,15 @@ class Replicator:
             row = reps.get(location)
             if blobs.verified(row) and Path(row["uri"]).exists():
                 return Path(row["uri"])
+        info = blobs.blob(self.catalog.conn, sha256)
+        for location, row in sorted(reps.items()):
+            if location.startswith(("rig:", "external:")) and blobs.verified(row):
+                path = Path(row["uri"])
+                try:
+                    if info is not None and path.stat().st_size == info["size_bytes"]:
+                        return path
+                except OSError:
+                    continue
         return None
 
     # ── a pass ───────────────────────────────────────────────────────────

@@ -47,6 +47,9 @@ uv run altair --config altair.yaml serve          # altaird in the foreground
 
 - [`docs/pixinsight-cli.md`](docs/pixinsight-cli.md): the job.json/result.json contract
   with PixInsight.
+- No NAS? Leave `nas` out of `storage.locations` and Altair runs in **no-NAS mode**
+  (SPEC §7.12): frames are collected and processed where NINA wrote them, never copied,
+  and outputs go to the cache.
 - [`docs/siril.md`](docs/siril.md): the Siril engine for calibration masters, references
   and night stacks (`engines:` in `altair.yaml`).
 - [`docs/dr-runbook.md`](docs/dr-runbook.md): disaster recovery.

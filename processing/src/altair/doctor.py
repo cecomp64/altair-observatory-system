@@ -266,7 +266,11 @@ class Doctor:
 
         s, loc = "NAS", nas_location(self.config)
         if loc is None:
-            self.add(s, "NAS configured", "warn", "storage.locations has no 'nas'")
+            in_place = self.config.storage.originals.read_in_place is not False
+            self.add(s, "no-NAS mode", "ok" if in_place else "warn",
+                     "no 'nas' location: raw frames are read where they are (rig folders, `altair index` folders); "
+                     f"outputs go to the cache ({self.config.cache_dir})" if in_place else
+                     "no 'nas' location and storage.originals.read_in_place is false: every raw frame is copied into the cache")
             return
         if self.catalog is not None:
             health = nas_mod.check(self.catalog, self.config, loc)

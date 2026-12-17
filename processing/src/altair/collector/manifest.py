@@ -5,6 +5,7 @@ and headers, so the catalog can be rebuilt without reading any image
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from altair.catalog.db import Catalog
 from altair.config import AltairConfig
 from altair.hashing import sha256_file
 from altair.storage import blobs
-from altair.storage.locations import FsLocation
+from altair.storage.locations import FsLocation, make_read_only
 
 SCHEMA = 1
 
@@ -35,9 +36,10 @@ def build(catalog: Catalog, config: AltairConfig, rig: str, night: str, closed_b
     }
 
 
-def write(catalog: Catalog, config: AltairConfig, nas: FsLocation, rig: str, night: str, closed_by: str) -> str:
+def write(catalog: Catalog, config: AltairConfig, nas: FsLocation | None, rig: str, night: str, closed_by: str) -> str:
     """Write the manifest to the NAS as a verified metadata blob (queued for
-    S3 by the replicator). Returns its SHA-256."""
+    S3 by the replicator), or without a NAS (no-NAS mode) into the cache,
+    where it is the only copy and so never evicted. Returns its SHA-256."""
     manifest = build(catalog, config, rig, night, closed_by)
     existing = catalog.query("SELECT logical_path FROM blobs WHERE data_class = 'metadata' AND logical_path LIKE ?",
                              (f"raw/{rig}/_manifests/{night}%.json",))
@@ -52,13 +54,22 @@ def write(catalog: Catalog, config: AltairConfig, nas: FsLocation, rig: str, nig
         if known:
             return sha   # identical to the last manifest (nothing changed)
         logical = manifest_path(rig, night, version)
-        uri = nas.write_verified(temp, logical, sha)
+        location, uri = ("nas", nas.write_verified(temp, logical, sha)) if nas is not None else ("cache", _to_cache(config, temp, sha))
         with catalog.transaction() as tx:
             blobs.add_blob(tx, sha, temp.stat().st_size, "metadata", logical, rig)
-            blobs.set_replica(tx, sha, "nas", uri)
+            blobs.set_replica(tx, sha, location, uri)
         return sha
     finally:
         temp.unlink(missing_ok=True)
+
+
+def _to_cache(config: AltairConfig, temp: Path, sha: str) -> str:
+    target = config.cache_dir / "blobs" / sha[:2] / f"{sha}.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        shutil.copyfile(temp, target)
+        make_read_only(target)
+    return str(target)
 
 
 def _mk(path: Path) -> bool:
@@ -76,7 +87,7 @@ def check_missing(catalog: Catalog, config: AltairConfig, nas: FsLocation | None
     from altair.storage import nas as nas_mod
 
     health = nas_mod.last(catalog)
-    usable = nas is not None and (health.usable if health else nas.reachable())
+    usable = nas is None or (health.usable if health else nas.reachable())   # no NAS: manifests go to the cache
     missing = []
     rows = catalog.query("SELECT c.rig, c.night, c.closed_by FROM collections c WHERE c.state = 'closed' AND c.manifest_sha256 IS NULL "
                          "AND EXISTS (SELECT 1 FROM frames f WHERE f.rig = c.rig AND f.night = c.night AND f.origin = 'collect')")

@@ -219,9 +219,19 @@ class Verify(Loose):
     scrub_sample_percent: float = 2
 
 
+class Originals(Loose):
+    """Raw frames read where they were found: a rig's NINA folder (``rig:<name>``)
+    or a folder `altair index` catalogued (``external:<dir>``)."""
+    # None: only when there is no NAS (no-NAS mode). True: also as a fallback
+    # when the NAS copy is unusable. False: always copy into the cache first.
+    read_in_place: bool | None = None
+    read_verify: Literal["none", "sample", "all"] = "none"   # re-hash originals before a job
+
+
 class Storage(Loose):
     cache: CacheConfig = Field(default_factory=CacheConfig)
     locations: list[Location] = Field(default_factory=list)
+    originals: Originals = Field(default_factory=Originals)
     backup: Backup = Field(default_factory=Backup)
     cleanup: Cleanup = Field(default_factory=Cleanup)
     verify: Verify = Field(default_factory=Verify)

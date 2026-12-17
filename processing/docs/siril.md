@@ -102,8 +102,9 @@ Checked against a real night (ASI1600MM, Ha, 180 s, meridian flip) and in
 
 - Siril reads sequence inputs through links: symbolic links where Windows allows them
   (Developer Mode, or the `SeCreateSymbolicLinkPrivilege`), otherwise copies. Without
-  symlinks, raw lights are copied from the NAS into the work directory. The copies are
-  deleted once calibrated, but the work disk needs room for them. Siril jobs reserve
+  symlinks, raw lights are copied from the NAS (in no-NAS mode, from the NINA folder;
+  SPEC §7.12) into the work directory. The copies are deleted once calibrated, but the
+  work disk needs room for them. Turn on Developer Mode to avoid them. Siril jobs reserve
   5 × the input size (PixInsight: 3 ×).
 - Hard links are only made between files of the work directory, never to cache files,
   so removing the work directory never changes the attributes of the cache copy.

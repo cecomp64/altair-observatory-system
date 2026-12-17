@@ -12,9 +12,10 @@ SESSION_END = ("session_end", "session_end_marker")
 
 def collector_managed(config: AltairConfig, rig: str) -> bool:
     """The collector owns closing for rigs it pulls from: it does a final scan
-    and writes the collection manifest before the night counts as closed."""
+    and writes the collection manifest before the night counts as closed,
+    with a NAS or without one (no-NAS mode registers frames in place)."""
     rig_cfg = config.rigs.get(rig)
-    return bool(rig_cfg and rig_cfg.raw_root and config.storage.nas and config.storage.nas.root)
+    return bool(rig_cfg and rig_cfg.raw_root)
 
 
 def request_close(catalog: Catalog, config: AltairConfig, *, rig: str, night: str, closed_by: str, at: str | None = None) -> str:

@@ -31,7 +31,7 @@ from altair.collector import files as file_checks
 from altair.collector import manifest
 from altair.collector.patterns import matches, selected
 from altair.config import AltairConfig
-from altair.hashing import copy_hashing, sha256_file
+from altair.hashing import copy_hashing, hash_throttled, sha256_file
 from altair.hub.config_sync import HubConfig
 from altair.ingest.headers import night_of, parse_date_obs, read_header
 from altair.ingest.ingest import ingest
@@ -111,12 +111,13 @@ class RigCollector:
         self._reachable()
         scanned = self._scan(now, report)
         self._markers(scanned)
-        health = nas_state or nas_health.check(self.catalog, self.config, self.nas)
-        report.nas_usable = health.usable
+        # No NAS (no-NAS mode): frames are registered where they are, nothing waits for a NAS.
+        usable = True if self.nas is None else (nas_state or nas_health.check(self.catalog, self.config, self.nas)).usable
+        report.nas_usable = usable
         closing = self.catalog.query("SELECT night FROM collections WHERE rig = ? AND state = 'closing'", (self.rig,))
-        if health.usable and (self.cfg.collect.during_capture or closing):
+        if usable and (self.cfg.collect.during_capture or closing):
             self._collect_stable(now, report)
-        if health.usable:
+        if usable:
             self._finish_closing(now, report)
         return report
 
@@ -250,6 +251,8 @@ class RigCollector:
                 return None  # NINA still has it open
             if not file_checks.complete(path):
                 return self._failed(row, "incomplete or not a FITS/XISF file", corrupt=False)
+            if self.nas is None:
+                return self._collect_in_place(row, path, before, throttle)
             self.spool.mkdir(parents=True, exist_ok=True)
             spooled = self.spool / f".{abs(hash(rel))}.partial{path.suffix.lower()}"
             with path.open("rb") as src, spooled.open("wb") as out:
@@ -274,21 +277,37 @@ class RigCollector:
         except OSError as exc:
             return self._failed(row, f"read error: {exc}", corrupt=False)
 
-    def _commit(self, row, path: Path, spooled: Path, sha: str, size: int) -> str:
+    def _collect_in_place(self, row, path: Path, before, throttle: Throttle) -> str | None:
+        """No-NAS mode: hash the frame where NINA wrote it (twice with
+        ``double_read``) and register it there. Nothing is copied."""
+        sha, size = hash_throttled(path, throttle=throttle)
+        if self.cfg.collect.verify == "double_read":
+            second = sha256_file(path)
+            after = path.stat()
+            if second != sha or (after.st_size, after.st_mtime) != (before.st_size, before.st_mtime):
+                return self._failed(row, "the two reads differ", corrupt=True)
+        return self._commit(row, path, None, sha, size)
+
+    def _commit(self, row, path: Path, spooled: Path | None, sha: str, size: int) -> str:
+        """Register a collected frame: its NAS copy and the rig original, or
+        (``spooled`` None, no-NAS mode) the rig original alone."""
         rel = row["rel_path"]
-        header = read_header(spooled)
+        header = read_header(spooled or path)
         logical = f"raw/{self.rig}/{rel}"
         known = self.catalog.one("SELECT logical_path FROM blobs WHERE sha256 = ?", (sha,))
         if known:
             logical = known["logical_path"]   # the same file seen again (e.g. moved on the rig): never processed twice
-        nas_uri = self.nas.write_verified(spooled, logical, sha)
+        replicas = [(self.location, str(path))]
+        if spooled is not None:
+            replicas.insert(0, ("nas", self.nas.write_verified(spooled, logical, sha)))
         result = ingest(self.catalog, self.config, self.hub_config(), rig=self.rig, header=header, sha256=sha, size=size,
-                        logical_path=logical, file_name=path.name, replicas=[("nas", nas_uri), (self.location, str(path))])
+                        logical_path=logical, file_name=path.name, replicas=replicas)
         night = str(result.fields["night"])
         with self.catalog.transaction() as tx:
             tx.execute("UPDATE rig_files SET state = 'collected', sha256 = ?, night = ?, last_error = NULL WHERE rig = ? AND rel_path = ?",
                        (sha, night, self.rig, rel))
-            tx.execute("INSERT OR REPLACE INTO spool_files(sha256, path, created_at) VALUES (?, ?, ?)", (sha, str(spooled), now_iso()))
+            if spooled is not None:
+                tx.execute("INSERT OR REPLACE INTO spool_files(sha256, path, created_at) VALUES (?, ?, ?)", (sha, str(spooled), now_iso()))
             resolve_issue(tx, self.config, f"COLLECTION_CORRUPT:{self.rig}:{rel}", resolution="auto:double_read_matched")
             resolve_issue(tx, self.config, f"COLLECTION_STUCK:{self.rig}:{rel}", resolution="auto:collected")
         state = self.catalog.one("SELECT state FROM collections WHERE rig = ? AND night = ?", (self.rig, night))

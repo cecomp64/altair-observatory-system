@@ -2,7 +2,11 @@
 resolves to a path it can read.
 
 1. Raw lights, raw calibration subs and calibrated subs with a verified NAS
-   copy are read **in place** from the NAS (nothing is copied).
+   copy are read **in place** from the NAS (nothing is copied). Without a NAS
+   (no-NAS mode, ``storage.originals``), raw frames are read in place where
+   they were found: the rig's NINA folder or a folder `altair index`
+   catalogued. Their size is checked on every read, their hash per
+   ``originals.read_verify``.
 2. Small inputs (masters, references) come from the local cache, filled
    from the NAS on a miss.
 3. Otherwise the blob is fetched into the cache from the next source by
@@ -41,6 +45,7 @@ from altair.storage.locations import COLD_CLASSES, IntegrityMismatch, RestoreReq
 
 log = logging.getLogger("altair.stager")
 IN_PLACE = {"raw_light", "raw_calibration", "calibrated_frame"}
+ORIGINALS_IN_PLACE = {"raw_light", "raw_calibration"}
 LINKS_FILE = ".altair-links.json"   # inputs/ hard links to cache files (see remove_work_dir)
 GB = 1024 ** 3
 
@@ -139,7 +144,47 @@ class Stager:
         if cache and cache["state"] == "present" and Path(cache["uri"]).exists():
             self.catalog.execute("UPDATE replicas SET last_seen_at = ? WHERE sha256 = ? AND location = 'cache'", (now_iso(), sha))
             return cache["uri"]
+        return self._original(sha, info, reps)
+
+    def originals_in_place(self) -> bool:
+        setting = self.config.storage.originals.read_in_place
+        return self.nas is None if setting is None else setting
+
+    def _original(self, sha: str, info, reps: dict) -> str | None:
+        """A raw frame read where it was found (``rig:<name>``, ``external:<dir>``),
+        never copied. A file whose size or hash changed since it was catalogued
+        is marked corrupt and not used."""
+        if info["data_class"] not in ORIGINALS_IN_PLACE or not self.originals_in_place():
+            return None
+        for location, row in sorted(reps.items()):
+            if not location.startswith(("rig:", "external:")) or not blobs.verified(row):
+                continue
+            path = Path(row["uri"])
+            try:
+                size = path.stat().st_size
+            except OSError:
+                continue   # gone or unreachable: another copy, or DATA_UNAVAILABLE
+            if size != info["size_bytes"]:
+                self._original_changed(sha, location, path)
+            elif self._original_read_ok(sha, location, path):
+                return str(path)
         return None
+
+    def _original_changed(self, sha: str, location: str, path: Path) -> None:
+        with self.catalog.transaction() as tx:
+            blobs.mark_corrupt(tx, sha, location)
+            raise_issue(tx, self.config, kind="INTEGRITY_MISMATCH", severity="warning", fingerprint=f"INTEGRITY_MISMATCH:{location}:{sha}",
+                        message=f"{path} changed after Altair catalogued it, so it isn't used. Restore the original file, "
+                                "or exclude the frame.", scope={"sha256s": [sha], "location": location})
+
+    def _original_read_ok(self, sha: str, location: str, path: Path) -> bool:
+        mode = self.config.storage.originals.read_verify
+        if mode == "none" or (mode == "sample" and int(sha[:2], 16) % 20):   # sample ≈ 5%
+            return True
+        if sha256_file(path) == sha:
+            return True
+        self._original_changed(sha, location, path)
+        return False
 
     def _nas_read_ok(self, sha: str, uri: str) -> bool:
         mode = self.nas_cfg.nas_read_verify
