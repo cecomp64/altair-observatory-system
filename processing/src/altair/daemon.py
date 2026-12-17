@@ -4,6 +4,7 @@ its own thread so a slow S3 restore or upload never blocks processing.
 | Worker | Every |
 |---|---|
 | NAS health, collectors (one per rig), night triggers | the rig's ``poll_interval_s`` |
+| masters folders (``rigs.<rig>.masters_dirs``) | 5 min |
 | replicator (S3 backup) | 60 s |
 | planner (plan requests: closed nights, reruns, Hub commands) and executor | 30 s |
 | Hub sync (outbox, commands, config, heartbeat) | 5 s, when the Hub is enabled |
@@ -104,6 +105,10 @@ class Daemon:
             if rig_cfg.raw_root:
                 collector = RigCollector(self.catalog, cfg, rig, hub_config=self._hub_config, clock=self.clock)
                 workers.append(Worker(f"collect:{rig}", rig_cfg.collect.poll_interval_s, collector.poll))
+        if any(r.masters_dirs for r in cfg.rigs.values()):
+            from altair.calibration import scan_configured
+
+            workers.append(Worker("masters", 300, lambda: scan_configured(self.catalog, cfg)))
         workers.append(Worker("triggers", 60, Triggers(self.catalog, cfg, clock=self.clock).tick))
         if self.s3 is not None:
             from altair.storage.replicator import Replicator

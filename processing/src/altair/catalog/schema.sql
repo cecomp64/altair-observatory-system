@@ -128,6 +128,18 @@ CREATE TABLE IF NOT EXISTS calibration_masters (
   job_id INTEGER, imported INTEGER NOT NULL DEFAULT 0
 );
 
+-- Files in rigs.<rig>.masters_dirs already looked at (§8.5): unchanged size and
+-- time mean the file isn't read again; a changed file supersedes its master.
+CREATE TABLE IF NOT EXISTS master_files (
+  path TEXT PRIMARY KEY,
+  rig TEXT NOT NULL,
+  size INTEGER NOT NULL, mtime_ns INTEGER NOT NULL,
+  sha256 TEXT,
+  master_id INTEGER REFERENCES calibration_masters(id),
+  error TEXT,                      -- why it wasn't imported (shown by `altair calib scan` and doctor)
+  seen_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS equipment_events (
   id INTEGER PRIMARY KEY,
   at TEXT NOT NULL, rig TEXT NOT NULL, kind TEXT NOT NULL, filter TEXT, note TEXT,

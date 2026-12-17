@@ -28,6 +28,7 @@ class IndexReport:
     linked: int = 0
     unlinked: int = 0
     skipped_unknown_rig: int = 0
+    masters: int = 0           # master darks/flats/bias found among the frames: added to the calibration library
     errors: list[str] = field(default_factory=list)
 
 
@@ -59,6 +60,13 @@ def index(catalog: Catalog, config: AltairConfig, root: str | Path, *, rig: str,
         report.seen += 1
         try:
             header = read_header(path)
+            if str(header.get("IMAGETYP") or "").strip().upper().startswith("MASTER"):
+                if not dry_run:
+                    from altair.calibration import import_master
+
+                    import_master(catalog, config, path, kind=None, rig=rig, strict_rig=True)
+                report.masters += 1
+                continue
             fields = normalize(header, config, rig_cfg, path.name)
             if not fields["image_type"] or not fields["date_obs"]:
                 raise ValueError("missing IMAGETYP or DATE-OBS")

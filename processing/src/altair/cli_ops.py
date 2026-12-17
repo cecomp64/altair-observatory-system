@@ -194,7 +194,7 @@ def ingest_cmd(ctx: Ctx, paths: tuple[Path, ...], rig: str) -> None:
         except ValueError as exc:
             raise click.ClickException(str(exc)) from exc
         click.echo(f"{path}: {report.seen} seen, {report.indexed} ingested, {report.already_known} already known, "
-                   f"{report.skipped_unknown_rig} skipped (other rig)")
+                   f"{report.skipped_unknown_rig} skipped (other rig), {report.masters} master(s) to the calibration library")
         for error in report.errors:
             click.echo(f"  {error}")
 

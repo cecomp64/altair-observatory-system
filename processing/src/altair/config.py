@@ -279,6 +279,9 @@ class Rig(Loose):
     hub: RigHub | None = None
     host: str | None = None
     raw_root: str | None = None
+    # Folders of master darks, bias, dark-flats and flats made outside Altair (WBPP, Siril, an old library).
+    # Scanned for new or changed masters, which join the calibration library (SPEC §8.5).
+    masters_dirs: list[str] = Field(default_factory=list)
     credential_target: str | None = None
     include: list[str] = Field(default_factory=lambda: ["**/*.fits", "**/*.fit", "**/*.xisf"])
     exclude: list[str] = Field(default_factory=lambda: ["_altair/**", "**/*.tmp", "**/Snapshots/**"])

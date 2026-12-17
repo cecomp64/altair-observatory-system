@@ -28,7 +28,7 @@ SPEC v0.8 phases 1–8 and the Hub integration (§5.1, §17), as the Python pack
 | Collection (§7.3) | `collector` (rig polling, stability, double read, verified NAS writes, manifests), `ingest`, `frames`, `nights`, `triggers` |
 | Storage (§7) | `storage.locations` (NAS, S3 with conditional writes and checksums), `replicator`, `cleanup` (ledger, re-check before delete), `stager` (in place, cache, rig, S3, restores, approvals), `scrub`, `nas`, `s3_setup`, `catalog_backup`, `rebuild` |
 | Planning (§6.4, §8) | `planner.plan`, `planner.matching` (calibration rules, rotator, equipment events), `planner.projects` |
-| Processing (§6.5, §6.6) | `executor` (PixInsight runner, Siril engine, queue, retries, crash recovery), `pjsr/` (the PixInsight scripts), `publish` (checks, blobs, sidecars, viewing copies, Hub data products), `calibration` |
+| Processing (§6.5, §6.6) | `executor` (PixInsight runner, Siril engine, queue, retries, crash recovery), `pjsr/` (the PixInsight scripts), `publish` (checks, blobs, sidecars, viewing copies, Hub data products), `calibration` (the library; masters folders, SPEC §8.5) |
 | Multi-night (§9) | `projects.merge` (gates, MERGE planning), `projects.weights` |
 | Issues and alerts (§10) | `issues`, `issue_actions` (waive, resolve with a flat, flats plan), `notify` (toast, Pushover, ntfy, email), `status_page` |
 | Daemon (§4.1) | `daemon` (`altair serve`; every worker on its own thread), `doctor` (setup checks) |

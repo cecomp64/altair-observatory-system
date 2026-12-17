@@ -334,7 +334,25 @@ class Doctor:
             if rig.rotator.present and rig.rotator.units == "steps" and not rig.rotator.steps_per_revolution:
                 self.add(s, "rotator wraps", "warn", "units are steps without steps_per_revolution: positions are compared linearly, "
                                                     "assuming the rotator never wraps (SPEC §8.2)")
+            self.masters_dirs(name, rig)
             self.headers(name, rig)
+
+    def masters_dirs(self, name: str, rig) -> None:
+        s = f"rig {name}"
+        for folder in rig.masters_dirs:
+            if not Path(folder).is_dir():
+                self.add(s, "masters folder", "fail", f"{folder}: not a readable folder")
+                continue
+            if self.catalog is None:
+                self.add(s, "masters folder", "ok", folder)
+                continue
+            prefix = str(Path(folder).resolve()).rstrip("/\\") + "%"
+            row = self.catalog.one("SELECT count(master_id) AS added, count(error) AS bad FROM master_files WHERE rig = ? AND path LIKE ?",
+                                   (name, prefix))
+            detail = f"{folder}: {row['added']} master(s) in the library"
+            if row["bad"]:
+                detail += f", {row['bad']} file(s) not usable (`altair calib scan` lists them)"
+            self.add(s, "masters folder", "warn" if row["bad"] else "ok", detail)
 
     def headers(self, name: str, rig) -> None:
         s = f"rig {name}"

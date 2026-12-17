@@ -261,7 +261,7 @@ def index_cmd(ctx: Ctx, directory: Path, rig: str, adopt: bool, dry_run: bool, n
     report = index(ctx.catalog, ctx.config, directory, rig=rig, hub_config=load_cached(ctx.catalog), nas_root=nas_root,
                    adopt=adopt, dry_run=dry_run)
     click.echo(f"seen {report.seen}, indexed {report.indexed}, already known {report.already_known}, linked {report.linked}, "
-               f"unlinked {report.unlinked}, other rig {report.skipped_unknown_rig}, errors {len(report.errors)}")
+               f"unlinked {report.unlinked}, other rig {report.skipped_unknown_rig}, masters {report.masters}, errors {len(report.errors)}")
     for error in report.errors[:20]:
         click.echo(f"  {error}", err=True)
     if ctx.config.hub.enabled and not dry_run:

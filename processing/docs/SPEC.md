@@ -549,6 +549,7 @@ rigs:
     credential_target: "altair-rig-esprit"   # Windows Credential Manager entry with the share account
     include: ["**/*.fits", "**/*.fit", "**/*.xisf"]
     exclude: ["_altair/**", "**/*.tmp", "**/Snapshots/**"]
+    masters_dirs: ["D:/Astro/Masters/ASI2600MM"]   # optional: master darks, bias, dark-flats, flats made outside Altair (§8.5)
     # ── collection (§7.3) ──
     collect:
       poll_interval_s: 60                 # directory scan cadence (SMB change notifications only speed this up)
@@ -1708,6 +1709,37 @@ so the system never silently decides the optical train changed.
 The system never falls back beyond the configured tolerances. Every unmatched requirement
 becomes an issue (§10) that includes the exact match key needed.
 
+### 8.5 Masters folders
+
+A rig's `masters_dirs` lists folders holding master calibration files made outside Altair,
+such as a dark and bias library from WBPP or Siril. The daemon scans them every 5 minutes,
+and so does `altair run` before it plans. `altair calib scan` scans them on demand. Each
+new or changed master joins the calibration library and is matched by the rules above like
+a master Altair built. If it satisfies an open `*_MISSING` issue, that night is re-run
+(§10.4).
+
+- **Kind:** read from `IMAGETYP` (`Master Dark`, `MASTERFLAT`, `Master Bias`, `Master Dark
+  Flat`, plain `Dark`…). Without one, it comes from the file name, then the folder names
+  below the masters folder (`darkflat`/`flatdark`, `bias`/`offset`, `dark`, `flat`). A file
+  whose header says it is a light is never taken as a master.
+- **Match keys:** from the header. Where the header is silent, they come from WBPP name
+  tokens such as `EXPOSURE-300.00s`, `GAIN-100`, `OFFSET-50`, `BIN-1` and `FILTER-Ha`.
+- **Date:** from `DATE-OBS`. A dark, bias or dark-flat without one takes the file's date.
+  A flat without one is not used, because its date decides which equipment events it
+  spans (§8.3): import it with `altair calib import FILE --night`.
+- **Rig check:** a master whose header names another camera (or, for a flat, another
+  telescope) is not used.
+- **Files that aren't used** are listed by `altair calib scan` and counted by
+  `altair doctor`. A file is read again only when its size or time changes, and not
+  within 60 s of being written, so a copy in progress is never imported.
+- **Copied, not referenced:** each master is copied into Altair's store, like a built one
+  (`calibration_master`: cache, NAS, S3). Editing or deleting the folder's file never
+  changes a master a night was processed with. A file replaced in place supersedes its
+  earlier master.
+
+`altair calib import FOLDER --rig R` does the same once for any folder, and `altair index`
+adds files whose `IMAGETYP` starts with `Master` to the library instead of the frames.
+
 ---
 
 ## 9. Multi-Night Masters
@@ -2051,7 +2083,7 @@ altair plan --night DATE                     # dry run: groups, calibration matc
 altair run --night DATE [--force] [--only target=M31,filter=Ha]
 altair rerun --issue ID | --night DATE [...]
 altair issues [--open] | issue show|resolve|waive|flats-plan ...
-altair calib list | import <dir> | build --night DATE
+altair calib list | scan | import <file or dir> | build --night DATE
 altair equipment log --rig R <kind> [--filter F] [--at TIME] [--note ...] | list
 altair project list | show P | rereference P [--from-night N] | set-mode P master_merge|frame_reintegration
 altair night include|exclude <project> <night> <filter>

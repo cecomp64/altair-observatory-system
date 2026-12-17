@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import click
 
@@ -52,6 +53,25 @@ def _request(ctx: Ctx, kind: str, payload: dict, source: str = "cli") -> None:
                         (kind, json.dumps(payload), source, now_iso()))
 
 
+def _scan_masters(ctx: Ctx, *, rig: str | None = None, settle_s: float = 60, verbose: bool = False) -> None:
+    from altair.calibration import scan_configured
+
+    for where, report in scan_configured(ctx.catalog, ctx.config, rig=rig, settle_s=settle_s).items():
+        _echo_scan(where, report, verbose=verbose)
+
+
+def _echo_scan(where: str, report, *, verbose: bool) -> None:
+    for m in report.imported:
+        click.echo(f"{where}: added {m['kind']} {m['night']} ({m['sha256'][:12]})")
+    for error in report.errors if verbose or report.imported else []:
+        click.echo(f"{where}: skipped {error}", err=True)
+    if verbose:
+        click.echo(f"{where}: {report.seen} file(s), {len(report.imported)} added, {report.unchanged} unchanged, "
+                   f"{report.settling} still being written, {len(report.errors)} not usable")
+    if report.reruns_queued:
+        click.echo(f"{where}: new masters resolve issue(s) {', '.join(map(str, report.reruns_queued))}: reruns queued")
+
+
 def _process_requests(ctx: Ctx) -> None:
     from altair.planner.plan import Planner
 
@@ -92,7 +112,9 @@ def _job_filter(ctx: Ctx, *, night: str | None = None, target_id: int | None = N
 @pass_ctx
 def run(ctx: Ctx, night: str | None, target_id: int | None, hub_project: int | None, filter_: str | None, kinds: tuple[str, ...],
         max_jobs: int | None) -> None:
-    """Process pending plan requests, then run the runnable jobs through PixInsight."""
+    """Pick up new masters from the masters folders, process pending plan requests,
+    then run the runnable jobs through PixInsight."""
+    _scan_masters(ctx)
     _process_requests(ctx)
     executor = _executor(ctx)
     recovered = executor.recover()
@@ -160,9 +182,20 @@ def calib_list(ctx: Ctx, kind: str | None, rig: str | None, include_superseded: 
                    f"n={m['n_frames']} {m['sha256'][:12]}{flags}")
 
 
+@calib.command("scan")
+@click.option("--rig", help="Only this rig's masters_dirs")
+@pass_ctx
+def calib_scan(ctx: Ctx, rig: str | None) -> None:
+    """Add new or changed masters from every rig's masters_dirs to the library."""
+    if not any(r.masters_dirs for name, r in ctx.config.rigs.items() if rig in (None, name)):
+        raise click.ClickException("no masters_dirs configured (rigs.<rig>.masters_dirs in altair.yaml)")
+    _scan_masters(ctx, rig=rig, settle_s=0, verbose=True)
+
+
 @calib.command("import")
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--kind", type=click.Choice(["bias", "dark", "darkflat", "flat"], case_sensitive=False), required=True)
+@click.argument("path", type=click.Path(exists=True))
+@click.option("--kind", type=click.Choice(["bias", "dark", "darkflat", "flat"], case_sensitive=False),
+              help="Default: from IMAGETYP (Master Dark…) or the file name")
 @click.option("--rig", required=True)
 @click.option("--night", help="Default: from DATE-OBS")
 @click.option("--filter", "filter_")
@@ -173,10 +206,18 @@ def calib_list(ctx: Ctx, kind: str | None, rig: str | None, include_superseded: 
 @click.option("--binning")
 @click.option("--rotator", "rotator_pos", type=float)
 @pass_ctx
-def calib_import(ctx: Ctx, path: str, kind: str, rig: str, **overrides) -> None:
-    """Add a master made elsewhere to the library; header values unless overridden."""
-    from altair.calibration import ImportError_, import_master
+def calib_import(ctx: Ctx, path: str, kind: str | None, rig: str, **overrides) -> None:
+    """Add a master made elsewhere to the library; header values unless overridden.
+    PATH can be a folder: every master in it is added (the options other than --rig don't apply)."""
+    from altair.calibration import ImportError_, import_master, scan_folder
 
+    if Path(path).is_dir():
+        if rig not in ctx.config.rigs:
+            raise click.ClickException(f"unknown rig {rig!r}")
+        if kind or any(v is not None for v in overrides.values()):
+            raise click.ClickException("--kind and the header overrides apply to one file, not a folder")
+        _echo_scan(path, scan_folder(ctx.catalog, ctx.config, path, rig=rig, settle_s=0), verbose=True)
+        return
     try:
         master = import_master(ctx.catalog, ctx.config, path, kind=kind, rig=rig, overrides=overrides)
     except ImportError_ as exc:
