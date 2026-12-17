@@ -7,4 +7,9 @@ The collector, storage engine, planner and PixInsight executor (SPEC phases
 0-8) plug into the same catalog.
 """
 
-__version__ = "0.8.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    __version__ = version("altair")  # from pyproject.toml; never hard-code it here
+except PackageNotFoundError:  # running from a source tree that isn't installed
+    __version__ = "0+unknown"
