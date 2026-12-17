@@ -68,6 +68,8 @@ uv sync --extra dev
 uv run pytest
 uv run lint-imports                      # no imports of robs or hub
 ```
+`tests/test_siril.py` also drives a real `siril-cli` when it finds one (`ALTAIR_SIRIL=<path>`;
+`ALTAIR_SIRIL=` skips those tests). The Siril engine is described in `processing/docs/siril.md`.
 Spec: `processing/docs/SPEC.md` (v0.8). SPEC phases 1–8 are implemented and tested with a
 fake PixInsight (`tests/fake_pixinsight.py`). The PJSR scripts in `src/altair/pjsr/` follow
 `docs/pixinsight-cli.md` but have not run on a real PixInsight yet (SPEC phase 0).
